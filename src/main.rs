@@ -86,7 +86,7 @@ fn centered_rect(percent_x: u16, percent_y: u16, area: Rect) -> Rect {
         .constraints([Constraint::Percentage((100 - percent_x) / 2), Constraint::Percentage(percent_x), Constraint::Percentage((100 - percent_x) / 2)])
         .split(vertical[1])[1]
 }
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode { Plan, Build }
 impl Mode {
     fn label(self) -> &'static str { match self { Self::Plan => "PLAN", Self::Build => "BUILD" } }
