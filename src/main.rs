@@ -173,7 +173,7 @@ fn draw(frame: &mut Frame, app: &App) {
     let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(9),
+            Constraint::Length(13),
             Constraint::Min(5),
             Constraint::Length(4),
         ])
@@ -198,7 +198,7 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
 
     let columns = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(58), Constraint::Percentage(42)])
+        .constraints([Constraint::Percentage(56), Constraint::Percentage(44)])
         .split(inner);
 
     let brand = Layout::default()
@@ -214,13 +214,13 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         brand[0],
     );
     frame.render_widget(
-        Paragraph::new("A quiet place for your AI.")
+        Paragraph::new("a little space for big ideas.")
             .style(Style::default().fg(Color::DarkGray)),
         brand[1],
     );
 
-    let state = if app.busy { "BUNNY IS WORKING" } else { "BUNNY IS RELAXING" };
-    let detail = if app.busy { "Your request is being processed." } else { "Waiting for your next message." };
+    let state = if app.busy { "BUNNY IS AT WORK" } else { "BUNNY IS TAKING A BREAK" };
+    let detail = if app.busy { "A response is on the way." } else { "Ready whenever you are." };
     frame.render_widget(
         Paragraph::new(Text::from(vec![
             Line::from(Span::styled(state, Style::default().fg(Color::Gray).add_modifier(Modifier::BOLD))),
@@ -235,9 +235,9 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         .split(columns[1]);
 
     let progress_title = if app.busy {
-        "Working · completion estimate unavailable"
+        "thinking · progress not provided by model"
     } else {
-        "Waiting for a request"
+        "all quiet · waiting for you"
     };
     frame.render_widget(
         Paragraph::new(progress_title).style(Style::default().fg(Color::DarkGray)),
@@ -260,7 +260,7 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
 
     frame.render_widget(
         BunnyWidget { working: app.busy, tick: app.tick },
-        columns[1],
+        room[2],
     );
 }
 
