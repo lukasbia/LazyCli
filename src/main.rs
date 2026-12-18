@@ -258,11 +258,11 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
 
     let scene = if app.busy {
         vec![
-            "  /\\    /\\      .--------.",
-            " /  \\__/  \\     |  ____  |",
-            "|   o    o   |    | |____| |",
-            "|     ᴗ      |    '--------'",
-            " \\_________/       |______|",
+            "  /\\    /\\      .--------.".to_string(),
+            " /  \\__/  \\     |  ____  |".to_string(),
+            "|   o    o   |    | |____| |".to_string(),
+            "|     ᴗ      |    '--------'".to_string(),
+            " \\_________/       |______|".to_string(),
         ]
     } else {
         let step = app.tick % 8;
