@@ -40,7 +40,7 @@ pub const IDLE_B: &[&str] = &[
 
 // Slight ear and posture variations make resting visibly animated.
 pub const IDLE_C: &[&str] = &[
-    "......##......##.......",
+    "......##......##......",
     "......####..####......",
     "......####..####......",
     ".......########.......",
