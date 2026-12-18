@@ -138,8 +138,10 @@ impl App {
         let text = self.input.trim().to_string();
         if text.is_empty() || self.busy { return; }
         self.input.clear();
-        if text == "/" { self.input = "/provider".into(); self.open_provider_picker(); return; }
-        if text == "/provider" || text == "/setup" { self.open_provider_picker(); return; }
+        if (text.starts_with('/') && "/provider".starts_with(&text)) || text == "/provider" || text == "/setup" {
+            self.open_provider_picker();
+            return;
+        }
         if text == "/quit" || text == "/exit" { self.should_quit = true; return; }
         if text == "/clear" { self.messages.clear(); self.status = "Conversation cleared".into(); return; }
         if text == "/help" {
