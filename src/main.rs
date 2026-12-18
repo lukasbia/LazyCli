@@ -3,7 +3,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span, Text},
-    widgets::{Block, Borders, Gauge, Paragraph, Wrap},
+    widgets::{Block, Borders, Paragraph, Wrap},
     Frame,
 };
 use serde::{Deserialize, Serialize};
@@ -207,11 +207,16 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         Paragraph::new(progress_label).style(Style::default().fg(Color::Gray)),
         right[0],
     );
-    let gauge = Gauge::default()
-        .gauge_style(Style::default().fg(Color::Gray).bg(Color::DarkGray))
-        .ratio(if app.busy { ((app.tick % 10) as f64 + 1.0) / 10.0 } else { 0.0 })
-        .label(if app.busy { "processing…" } else { "waiting" });
-    frame.render_widget(gauge, right[1]);
+    let progress_bar = if app.busy {
+        let offset = app.tick % 7;
+        format!("[{}###{}]", " ".repeat(offset), " ".repeat(6 - offset))
+    } else {
+        "[          ]".to_string()
+    };
+    frame.render_widget(
+        Paragraph::new(progress_bar).style(Style::default().fg(Color::Gray)),
+        right[1],
+    );
 
     let bunny_lines: Vec<String> = if app.busy {
         vec![
