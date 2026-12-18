@@ -7,6 +7,8 @@ use ratatui::{
     Frame,
 };
 use serde::{Deserialize, Serialize};
+mod bunny;
+use bunny::renderer::BunnyWidget;
 use std::{
     fs,
     io,
@@ -256,34 +258,8 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         room[1],
     );
 
-    let scene: Vec<String> = if app.busy {
-        vec![
-            "  /\\    /\\      .--------.".to_string(),
-            " /  \\__/  \\     | LAPTOP |".to_string(),
-            "|   o    o   |     '--------'".to_string(),
-            "|     ᴗ      |        ||".to_string(),
-            " \\_________/        ||".to_string(),
-        ]
-    } else {
-        let step = app.tick % 8;
-        let offset = if step < 4 { step } else { 7 - step };
-        let pad = " ".repeat(offset);
-        vec![
-            format!("{}  /\\    /\\      .--------.", pad),
-            format!("{} /  \\__/  \\     | LAPTOP |", pad),
-            format!("{}|   o    o   |     '--------'", pad),
-            format!("{}|     ᴗ      |        ||", pad),
-            format!("{} \\_________/        ||", pad),
-        ]
-    };
-    let scene_text = Text::from(
-        scene.into_iter()
-            .map(|line| Line::from(Span::styled(line, Style::default().fg(Color::White))))
-            .collect::<Vec<_>>(),
-    );
     frame.render_widget(
-        Paragraph::new(scene_text)
-            .block(Block::default().borders(Borders::LEFT).border_style(Style::default().fg(Color::DarkGray)).title(" bunny room ")),
+        BunnyWidget { working: app.busy, tick: app.tick },
         columns[1],
     );
 }
