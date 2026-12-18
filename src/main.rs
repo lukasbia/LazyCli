@@ -7,7 +7,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span, Text},
-    widgets::{Block, Borders, Cell, Paragraph, Row, Table, Wrap},
+    widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table, Wrap},
     Frame,
 };
 use serde::{Deserialize, Serialize};
@@ -532,6 +532,76 @@ fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
     ];
     frame.render_widget(Paragraph::new(stats).block(Block::default().borders(Borders::ALL).title(" usage ")), cols[1]);
 }
+fn draw_command_menu(frame: &mut Frame, app: &App) {
+    let commands = [("/provider", "Choose a provider and enter its API key"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy CLI")];
+    let query = app.input.to_lowercase();
+    let matches: Vec<_> = commands.iter().filter(|(command, _)| command.starts_with(&query)).collect();
+    if matches.is_empty() { return; }
+    let area = centered_rect(58, 36, frame.area());
+    frame.render_widget(Clear, area);
+    let rows = matches.iter().map(|(command, description)| {
+        Row::new(vec![Cell::from(*command), Cell::from(*description)])
+    });
+    let table = Table::new(rows, [Constraint::Length(13), Constraint::Min(12)])
+        .header(Row::new(vec!["Command", "Action"]).style(Style::default().add_modifier(Modifier::BOLD)))
+        .block(Block::default().borders(Borders::ALL).title(" commands ").border_style(Style::default().fg(Color::DarkGray)))
+        .column_spacing(2);
+    frame.render_widget(table, area);
+}
+
+fn draw_provider_overlay(frame: &mut Frame, app: &mut App) {
+    if app.provider_key_modal {
+        let area = centered_rect(58, 30, frame.area());
+        frame.render_widget(Clear, area);
+        let block = Block::default().borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::White))
+            .title(format!(" {} API key ", PROVIDERS[app.provider_selected].name));
+        let inner = block.inner(area);
+        frame.render_widget(block, area);
+        let masked = "*".repeat(app.provider_key_input.chars().count());
+        let lines = vec![
+            Line::from("Enter your API key to activate this provider."),
+            Line::from(""),
+            Line::from(Span::styled(if masked.is_empty() { "API key: " } else { "API key: " }, Style::default().fg(Color::DarkGray))),
+            Line::from(Span::styled(masked, Style::default().fg(Color::White))),
+            Line::from(""),
+            Line::from(Span::styled("Enter: save and use immediately   Esc: back", Style::default().fg(Color::DarkGray))),
+        ];
+        frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+    } else if app.provider_picker {
+        let area = centered_rect(62, 72, frame.area());
+        frame.render_widget(Clear, area);
+        let block = Block::default().borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::White))
+            .title(" choose an AI provider ");
+        let inner = block.inner(area);
+        frame.render_widget(block, area);
+        let mut rows = vec![Row::new(vec!["Provider", "API"]).style(Style::default().add_modifier(Modifier::BOLD))];
+        for (i, provider) in PROVIDERS.iter().enumerate() {
+            let marker = if i == app.provider_selected { "›" } else { " " };
+            rows.push(Row::new(vec![
+                Cell::from(format!("{} {}", marker, provider.name)),
+                Cell::from("OpenAI-compatible"),
+            ]).style(if i == app.provider_selected {
+                Style::default().fg(Color::White).add_modifier(Modifier::BOLD)
+            } else { Style::default().fg(Color::Gray) }));
+        }
+        let table = Table::new(rows, [Constraint::Percentage(48), Constraint::Percentage(52)])
+            .column_spacing(2);
+        app.provider_row_rects.clear();
+        for i in 0..PROVIDERS.len() {
+            app.provider_row_rects.push(Rect {
+                x: inner.x, y: inner.y + 1 + i as u16,
+                width: inner.width, height: 1,
+            });
+        }
+        frame.render_widget(table, inner);
+        let footer = "↑/↓: select   Enter: continue   Esc: close   Click: choose";
+        let footer_area = Rect { x: inner.x, y: inner.bottom().saturating_sub(1), width: inner.width, height: 1 };
+        frame.render_widget(Paragraph::new(footer).style(Style::default().fg(Color::DarkGray)), footer_area);
+    }
+}
+
 fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
     let value = if app.setup { &app.setup_values[app.setup_field] } else { &app.input };
     let title = if app.setup { " provider setup " } else if app.pending_question.is_some() { " answer question " } else { " message " };
