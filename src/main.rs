@@ -1,4 +1,8 @@
-use crossterm::event::{self, Event, KeyCode, KeyModifiers};
+use crossterm::{
+    event::{self, Event, KeyCode, KeyModifiers, MouseButton, MouseEventKind},
+    execute,
+    event::{DisableMouseCapture, EnableMouseCapture},
+};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -61,6 +65,27 @@ enum Reply {
     Finished(Result<(String, u64, u64), String>),
 }
 struct PendingQuestion { prompt: String, options: Vec<String> }
+#[derive(Clone, Copy)]
+struct ProviderPreset { name: &'static str, base_url: &'static str, model: &'static str }
+const PROVIDERS: &[ProviderPreset] = &[
+    ProviderPreset { name: "OpenAI", base_url: "https://api.openai.com/v1", model: "gpt-4.1-mini" },
+    ProviderPreset { name: "OpenRouter", base_url: "https://openrouter.ai/api/v1", model: "openai/gpt-4.1-mini" },
+    ProviderPreset { name: "Google Gemini", base_url: "https://generativelanguage.googleapis.com/v1beta/openai/", model: "gemini-2.5-flash" },
+    ProviderPreset { name: "DeepSeek", base_url: "https://api.deepseek.com", model: "deepseek-v4-flash" },
+    ProviderPreset { name: "Mistral", base_url: "https://api.mistral.ai/v1", model: "mistral-small-4-0-26-03" },
+    ProviderPreset { name: "Groq", base_url: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" },
+    ProviderPreset { name: "xAI", base_url: "https://api.x.ai/v1", model: "grok-3-mini" },
+    ProviderPreset { name: "Together AI", base_url: "https://api.together.ai/v1", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo" },
+    ProviderPreset { name: "Perplexity", base_url: "https://api.perplexity.ai", model: "sonar-pro" },
+];
+fn centered_rect(percent_x: u16, percent_y: u16, area: Rect) -> Rect {
+    let vertical = Layout::default().direction(Direction::Vertical)
+        .constraints([Constraint::Percentage((100 - percent_y) / 2), Constraint::Percentage(percent_y), Constraint::Percentage((100 - percent_y) / 2)])
+        .split(area);
+    Layout::default().direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage((100 - percent_x) / 2), Constraint::Percentage(percent_x), Constraint::Percentage((100 - percent_x) / 2)])
+        .split(vertical[1])[1]
+}
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode { Plan, Build }
 impl Mode {
@@ -81,6 +106,11 @@ struct App {
     pending_question: Option<PendingQuestion>,
     question_answer_tx: Option<Sender<String>>,
     custom_answer_mode: bool,
+    provider_picker: bool,
+    provider_key_modal: bool,
+    provider_selected: usize,
+    provider_key_input: String,
+    provider_row_rects: Vec<Rect>,
     status: String,
     tokens: u64,
     cached: u64,
@@ -99,18 +129,22 @@ impl App {
         ];
         let (tx, rx) = mpsc::channel();
         Self { config, messages: vec![], logs: vec!["Bunny is resting.".into()], input: String::new(), setup, setup_field: 0,
-            setup_values, busy: false, mode: Mode::Build, pending_question: None, question_answer_tx: None, custom_answer_mode: false, status: "Ready".into(), tokens: 0, cached: 0,
+            setup_values, busy: false, mode: Mode::Build, pending_question: None, question_answer_tx: None, custom_answer_mode: false,
+            provider_picker: false, provider_key_modal: false, provider_selected: 0, provider_key_input: String::new(), provider_row_rects: Vec::new(),
+            status: "Ready".into(), tokens: 0, cached: 0,
             tx, rx, tick: 0, should_quit: false }
     }
     fn submit(&mut self) {
         let text = self.input.trim().to_string();
         if text.is_empty() || self.busy { return; }
         self.input.clear();
+        if text == "/" { self.input = "/provider".into(); self.open_provider_picker(); return; }
+        if text == "/provider" || text == "/setup" { self.open_provider_picker(); return; }
         if text == "/quit" || text == "/exit" { self.should_quit = true; return; }
         if text == "/clear" { self.messages.clear(); self.status = "Conversation cleared".into(); return; }
         if text == "/help" {
             self.messages.push(Message { role: "assistant".into(), content:
-                "Commands: /setup, /clear, /help, /quit".into() });
+                "Commands: /provider, /clear, /help, /quit".into() });
             return;
         }
         if text == "/setup" { self.setup = true; self.setup_field = 0; return; }
@@ -152,6 +186,43 @@ impl App {
             let result = send_chat(&config, &history, mode, &tx);
             let _ = tx.send(Reply::Finished(result));
         });
+    }
+    fn open_provider_picker(&mut self) {
+        self.provider_picker = true;
+        self.provider_key_modal = false;
+        self.provider_selected = 0;
+        self.provider_key_input.clear();
+        self.status = "Choose an AI provider".into();
+    }
+    fn choose_provider(&mut self, index: usize) {
+        if index >= PROVIDERS.len() { return; }
+        self.provider_selected = index;
+        self.provider_picker = false;
+        self.provider_key_modal = true;
+        self.provider_key_input.clear();
+        self.status = format!("Enter your {} API key", PROVIDERS[index].name);
+    }
+    fn save_provider_key(&mut self) {
+        let key = self.provider_key_input.trim().to_string();
+        if key.is_empty() {
+            self.status = "Enter an API key before continuing".into();
+            return;
+        }
+        let provider = PROVIDERS[self.provider_selected];
+        self.config.provider = provider.name.to_string();
+        self.config.base_url = provider.base_url.to_string();
+        self.config.model = provider.model.to_string();
+        self.config.api_key = key;
+        match save_config(&self.config) {
+            Ok(()) => {
+                self.provider_key_modal = false;
+                self.provider_picker = false;
+                self.provider_key_input.clear();
+                self.status = format!("{} is ready to use", provider.name);
+                self.logs.push(format!("{} provider configured.", provider.name));
+            }
+            Err(error) => self.status = format!("Could not save provider: {error}"),
+        }
     }
     fn resolve_question_answer(&self, text: &str) -> String {
         let trimmed = text.trim();
@@ -286,7 +357,7 @@ fn send_chat(config: &Config, history: &[(String, String)], mode: Mode, ui_tx: &
     Err("Agent reached the tool-call limit for one request.".into())
 }
 
-fn draw(frame: &mut Frame, app: &App) {
+fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
     let rows = Layout::default()
         .direction(Direction::Vertical)
@@ -304,6 +375,11 @@ fn draw(frame: &mut Frame, app: &App) {
         draw_conversation(frame, rows[1], app);
     }
     draw_input(frame, rows[2], app);
+    if app.provider_picker || app.provider_key_modal {
+        draw_provider_overlay(frame, app);
+    } else if app.input.starts_with('/') && app.pending_question.is_none() {
+        draw_command_menu(frame, app);
+    }
 }
 
 fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
@@ -520,6 +596,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 fn run(app: &mut App) -> io::Result<()> {
     let mut terminal = ratatui::init();
+    execute!(io::stdout(), EnableMouseCapture)?;
     let result = loop {
         app.tick = app.tick.wrapping_add(1);
         app.poll_reply();
@@ -530,6 +607,22 @@ fn run(app: &mut App) -> io::Result<()> {
                 if key.kind == event::KeyEventKind::Press {
                     if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
                         app.should_quit = true;
+                    } else if app.provider_key_modal {
+                        match key.code {
+                            KeyCode::Esc => { app.provider_key_modal = false; app.provider_picker = true; app.provider_key_input.clear(); }
+                            KeyCode::Enter => app.save_provider_key(),
+                            KeyCode::Backspace => { app.provider_key_input.pop(); }
+                            KeyCode::Char(c) => app.provider_key_input.push(c),
+                            _ => {}
+                        }
+                    } else if app.provider_picker {
+                        match key.code {
+                            KeyCode::Esc => { app.provider_picker = false; app.status = "Provider selection cancelled".into(); }
+                            KeyCode::Up => app.provider_selected = app.provider_selected.saturating_sub(1),
+                            KeyCode::Down => app.provider_selected = (app.provider_selected + 1).min(PROVIDERS.len() - 1),
+                            KeyCode::Enter => app.choose_provider(app.provider_selected),
+                            _ => {}
+                        }
                     } else if app.setup {
                         match key.code {
                             KeyCode::Esc => app.setup = false,
@@ -556,10 +649,19 @@ fn run(app: &mut App) -> io::Result<()> {
                             _ => {}
                         }
                     }
+                } else if let Event::Mouse(mouse) = event::read()? {
+                    if mouse.kind == MouseEventKind::Down(MouseButton::Left) && app.provider_picker {
+                        if let Some(index) = app.provider_row_rects.iter().position(|r| {
+                            mouse.column >= r.x && mouse.column < r.right() && mouse.row >= r.y && mouse.row < r.bottom()
+                        }) {
+                            app.choose_provider(index);
+                        }
+                    }
                 }
             }
         }
     };
+    execute!(io::stdout(), DisableMouseCapture)?;
     ratatui::restore();
     result
 }
