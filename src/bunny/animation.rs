@@ -5,8 +5,8 @@ pub enum BunnyState {
     Working,
 }
 
-/// A new conversation starts with the bunny resting. Once the user has
-/// interacted, the bunny wanders between replies and works during requests.
+/// The bunny stays in one spot and subtly animates while idle; it types while
+/// a request is being processed.
 pub fn frame(state: BunnyState, tick: usize) -> &'static [&'static str] {
     match state {
         BunnyState::Idle => {
@@ -19,12 +19,7 @@ pub fn frame(state: BunnyState, tick: usize) -> &'static [&'static str] {
     }
 }
 
-/// Wander slowly while idle; rest or work in the centre of the room.
-pub fn horizontal_offset(state: BunnyState, tick: usize, max: u16) -> u16 {
-    if state != BunnyState::Idle || max == 0 {
-        return max / 2;
-    }
-    let travel = (tick / 3) % (max as usize * 2).max(1);
-    let position = if travel <= max as usize { travel } else { max as usize * 2 - travel };
-    position as u16
+/// Keep the bunny centred in its room instead of wandering around.
+pub fn horizontal_offset(_state: BunnyState, _tick: usize, max: u16) -> u16 {
+    max / 2
 }
