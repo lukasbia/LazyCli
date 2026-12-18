@@ -494,13 +494,35 @@ fn send_chat(config: &Config, history: &[(String, String)], mode: Mode, ui_tx: &
     let mut total_tokens = 0u64;
     let mut cached_tokens = 0u64;
     for _ in 0..8 {
-        let response = client.post(&url).bearer_auth(&config.api_key)
-            .json(&serde_json::json!({"model": config.model, "messages": messages, "tools": tools, "tool_choice": "auto", "stream": false}))
-            .send().map_err(|e| e.to_string())?;
-        let status = response.status();
-        let body: serde_json::Value = response.json().map_err(|e| format!("Invalid response ({status}): {e}"))?;
+        let request_body = serde_json::json!({
+            "model": config.model, "messages": messages, "tools": tools,
+            "tool_choice": "auto", "stream": false
+        });
+        let mut response = client.post(&url).bearer_auth(&config.api_key)
+            .json(&request_body).send().map_err(|e| e.to_string())?;
+        let mut status = response.status();
+        let mut body: serde_json::Value = response.json()
+            .map_err(|e| format!("Invalid response ({status}): {e}"))?;
         if !status.is_success() {
-            return Err(body["error"]["message"].as_str().unwrap_or("Provider returned an error").to_string());
+            let error_text = body["error"]["message"].as_str()
+                .unwrap_or("Provider returned an error").to_ascii_lowercase();
+            if ["tool", "function", "tool_choice", "unsupported parameter"]
+                .iter().any(|part| error_text.contains(part)) {
+                let mut fallback = request_body.clone();
+                if let Some(object) = fallback.as_object_mut() {
+                    object.remove("tools");
+                    object.remove("tool_choice");
+                }
+                response = client.post(&url).bearer_auth(&config.api_key)
+                    .json(&fallback).send().map_err(|e| e.to_string())?;
+                status = response.status();
+                body = response.json()
+                    .map_err(|e| format!("Invalid fallback response ({status}): {e}"))?;
+            }
+        }
+        if !status.is_success() {
+            return Err(body["error"]["message"].as_str()
+                .unwrap_or("Provider returned an error").to_string());
         }
         total_tokens += body["usage"]["total_tokens"].as_u64().unwrap_or(0);
         cached_tokens += body["usage"]["prompt_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0);
