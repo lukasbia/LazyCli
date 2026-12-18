@@ -63,6 +63,7 @@ struct Message { role: String, content: String }
 enum Reply {
     Question { prompt: String, options: Vec<String>, answer_tx: Sender<String> },
     Finished(Result<(String, u64, u64), String>),
+    Models(Result<Vec<(String, String)>, String>),
 }
 struct PendingQuestion { prompt: String, options: Vec<String> }
 #[derive(Clone, Copy)]
@@ -109,6 +110,10 @@ struct App {
     custom_answer_mode: bool,
     provider_picker: bool,
     provider_key_modal: bool,
+    model_picker: bool,
+    models: Vec<(String, String)>,
+    model_selected: usize,
+    model_row_rects: Vec<Rect>,
     provider_selected: usize,
     provider_key_input: String,
     provider_row_rects: Vec<Rect>,
@@ -131,7 +136,7 @@ impl App {
         let (tx, rx) = mpsc::channel();
         Self { config, messages: vec![], logs: vec!["Bunny is resting.".into()], input: String::new(), setup, setup_field: 0,
             setup_values, busy: false, mode: Mode::Build, pending_question: None, question_answer_tx: None, custom_answer_mode: false,
-            provider_picker: false, provider_key_modal: false, provider_selected: 0, provider_key_input: String::new(), provider_row_rects: Vec::new(),
+            provider_picker: false, provider_key_modal: false, model_picker: false, models: Vec::new(), model_selected: 0, model_row_rects: Vec::new(), provider_selected: 0, provider_key_input: String::new(),
             status: "Ready".into(), tokens: 0, cached: 0,
             tx, rx, tick: 0, should_quit: false }
     }
@@ -143,11 +148,12 @@ impl App {
             self.open_provider_picker();
             return;
         }
+        if text == "/models" && self.config.provider == "OpenCode" && !self.config.api_key.is_empty() { self.fetch_opencode_models(); return; }
         if text == "/quit" || text == "/exit" { self.should_quit = true; return; }
         if text == "/clear" { self.messages.clear(); self.status = "Conversation cleared".into(); return; }
         if text == "/help" {
             self.messages.push(Message { role: "assistant".into(), content:
-                "Commands: /provider, /clear, /help, /quit".into() });
+                "Commands: /provider, /models, /clear, /help, /quit".into() });
             return;
         }
         if self.pending_question.is_some() {
@@ -213,7 +219,7 @@ impl App {
         let provider = PROVIDERS[self.provider_selected];
         self.config.provider = provider.name.to_string();
         self.config.base_url = provider.base_url.to_string();
-        self.config.model = provider.model.to_string();
+        self.config.model = if provider.name == "OpenCode" { String::new() } else { provider.model.to_string() };
         self.config.api_key = key;
         match save_config(&self.config) {
             Ok(()) => {
@@ -222,8 +228,27 @@ impl App {
                 self.provider_key_input.clear();
                 self.status = format!("{} is ready to use", provider.name);
                 self.logs.push(format!("{} provider configured.", provider.name));
+                if provider.name == "OpenCode" { self.fetch_opencode_models(); }
             }
             Err(error) => self.status = format!("Could not save provider: {error}"),
+        }
+    }
+    fn fetch_opencode_models(&mut self) {
+        self.status = "Loading OpenCode models…".into();
+        let tx = self.tx.clone();
+        let key = self.config.api_key.clone();
+        thread::spawn(move || {
+            let result = fetch_opencode_models(&key);
+            let _ = tx.send(Reply::Models(result));
+        });
+    }
+    fn select_model(&mut self, index: usize) {
+        if let Some((id, _)) = self.models.get(index) {
+            self.config.model = id.clone();
+            match save_config(&self.config) {
+                Ok(()) => { self.model_picker = false; self.status = format!("OpenCode model selected: {id}"); self.logs.push(format!("Model changed to {id}.")); }
+                Err(error) => self.status = format!("Could not save model: {error}"),
+            }
         }
     }
     fn resolve_question_answer(&self, text: &str) -> String {
@@ -248,6 +273,18 @@ impl App {
                     self.pending_question = Some(PendingQuestion { prompt, options });
                     self.question_answer_tx = Some(answer_tx);
                     self.custom_answer_mode = false;
+                }
+                Reply::Models(result) => {
+                    match result {
+                        Ok(models) if models.is_empty() => self.status = "No Chat Completions models are available for this key.".into(),
+                        Ok(models) => {
+                            self.models = models;
+                            self.model_selected = self.models.iter().position(|(id, _)| id == &self.config.model).unwrap_or(0);
+                            self.model_picker = true;
+                            self.status = format!("{} OpenCode models available", self.models.len());
+                        }
+                        Err(error) => { self.status = format!("Could not load OpenCode models: {error}"); self.logs.push("OpenCode model discovery failed.".into()); }
+                    }
                 }
                 Reply::Finished(result) => {
                     self.busy = false;
@@ -291,6 +328,31 @@ impl App {
         }
     }
 }
+fn fetch_opencode_models(api_key: &str) -> Result<Vec<(String, String)>, String> {
+    let client = reqwest::blocking::Client::builder().timeout(Duration::from_secs(30)).build().map_err(|e| e.to_string())?;
+    let response = client.get("https://opencode.ai/inference/v1/models").bearer_auth(api_key).send().map_err(|e| e.to_string())?;
+    let status = response.status();
+    let body: serde_json::Value = response.json().map_err(|e| format!("Invalid model-list response ({status}): {e}"))?;
+    if !status.is_success() {
+        let message = body["error"]["message"].as_str().or_else(|| body["message"].as_str()).unwrap_or("OpenCode rejected the model-list request");
+        return Err(format!("HTTP {status}: {message}"));
+    }
+    parse_opencode_models(&body)
+}
+
+fn parse_opencode_models(body: &serde_json::Value) -> Result<Vec<(String, String)>, String> {
+    let data = body["data"].as_array().ok_or("OpenCode model list did not contain a data array")?;
+    let mut models: Vec<(String, String)> = data.iter().filter_map(|model| {
+        let id = model["id"].as_str()?;
+        let api = model.get("api")?.as_object()?;
+        if !api.contains_key("chat-completions") { return None; }
+        let name = model["name"].as_str().unwrap_or(id);
+        Some((id.to_string(), name.to_string()))
+    }).collect();
+    models.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+    Ok(models)
+}
+
 fn send_chat(config: &Config, history: &[(String, String)], mode: Mode, ui_tx: &Sender<Reply>) -> Result<(String, u64, u64), String> {
     let url = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
     let mut messages: Vec<serde_json::Value> = vec![serde_json::json!({
@@ -377,7 +439,8 @@ fn draw(frame: &mut Frame, app: &mut App) {
         draw_conversation(frame, rows[1], app);
     }
     draw_input(frame, rows[2], app);
-    if app.provider_picker || app.provider_key_modal {
+    if app.model_picker { draw_model_picker(frame, app); }
+    else if app.provider_picker || app.provider_key_modal {
         draw_provider_overlay(frame, app);
     } else if app.input.starts_with('/') && app.pending_question.is_none() {
         draw_command_menu(frame, app);
@@ -551,6 +614,28 @@ fn draw_command_menu(frame: &mut Frame, app: &App) {
     frame.render_widget(table, area);
 }
 
+fn draw_model_picker(frame: &mut Frame, app: &mut App) {
+    let area = centered_rect(72, 76, frame.area());
+    frame.render_widget(Clear, area);
+    let block = Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)).title(" OpenCode models · Chat Completions ");
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let visible = inner.height.saturating_sub(2) as usize;
+    let start = app.model_selected.saturating_sub(visible.saturating_sub(1));
+    let rows = app.models.iter().enumerate().skip(start).take(visible).map(|(i, (id, name))| {
+        let marker = if i == app.model_selected { "›" } else { " " };
+        Row::new(vec![Cell::from(format!("{marker} {name}")), Cell::from(id.as_str())]).style(if i == app.model_selected { Style::default().fg(Color::White).add_modifier(Modifier::BOLD) } else { Style::default().fg(Color::Gray) })
+    });
+    let table = Table::new(rows, [Constraint::Percentage(52), Constraint::Percentage(48)]).column_spacing(2);
+    app.model_row_rects.clear();
+    for i in 0..app.models.len().min(visible) {
+        app.model_row_rects.push(Rect { x: inner.x, y: inner.y + i as u16, width: inner.width, height: 1 });
+    }
+    frame.render_widget(table, Rect { x: inner.x, y: inner.y, width: inner.width, height: inner.height.saturating_sub(1) });
+    let footer = "↑/↓: select   Enter: use model   r: refresh   Esc: close";
+    frame.render_widget(Paragraph::new(footer).style(Style::default().fg(Color::DarkGray)), Rect { x: inner.x, y: inner.bottom().saturating_sub(1), width: inner.width, height: 1 });
+}
+
 fn draw_provider_overlay(frame: &mut Frame, app: &mut App) {
     if app.provider_key_modal {
         let area = centered_rect(58, 30, frame.area());
@@ -688,6 +773,15 @@ fn run(app: &mut App) -> io::Result<()> {
                 Event::Key(key) if key.kind == event::KeyEventKind::Press => {
                     if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
                         app.should_quit = true;
+                    } else if app.model_picker {
+                        match key.code {
+                            KeyCode::Esc => { app.model_picker = false; app.status = "Model selection closed".into(); }
+                            KeyCode::Up => app.model_selected = app.model_selected.saturating_sub(1),
+                            KeyCode::Down => app.model_selected = (app.model_selected + 1).min(app.models.len().saturating_sub(1)),
+                            KeyCode::Enter => app.select_model(app.model_selected),
+                            KeyCode::Char('r') => { app.model_picker = false; app.fetch_opencode_models(); }
+                            _ => {}
+                        }
                     } else if app.provider_key_modal {
                         match key.code {
                             KeyCode::Esc => {
@@ -738,7 +832,13 @@ fn run(app: &mut App) -> io::Result<()> {
                     }
                 }
                 Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
-                    if app.provider_picker {
+                    if app.model_picker {
+                        if let Some(index) = app.model_row_rects.iter().position(|r| mouse.column >= r.x && mouse.column < r.right() && mouse.row >= r.y && mouse.row < r.bottom()) {
+                            let visible = app.model_row_rects.len();
+                            let start = app.model_selected.saturating_sub(visible.saturating_sub(1));
+                            app.select_model(start + index);
+                        }
+                    } else if app.provider_picker {
                         if let Some(index) = app.provider_row_rects.iter().position(|r| {
                             mouse.column >= r.x && mouse.column < r.right()
                                 && mouse.row >= r.y && mouse.row < r.bottom()
@@ -778,6 +878,17 @@ mod tests {
         assert!(config.base_url.is_empty());
         assert!(config.model.is_empty());
         assert!(config.api_key.is_empty());
+    }
+
+    #[test]
+    fn opencode_model_parser_filters_to_chat_completions() {
+        let body = serde_json::json!({ "data": [
+            { "id": "kimi-k3", "name": "Kimi K3", "api": { "chat-completions": {} } },
+            { "id": "gpt-6-sol", "name": "GPT 6 Sol", "api": { "responses": {} } },
+            { "id": "claude-sonnet", "name": "Claude", "api": { "messages": {} } }
+        ]});
+        let models = parse_opencode_models(&body).unwrap();
+        assert_eq!(models, vec![("kimi-k3".to_string(), "Kimi K3".to_string())]);
     }
 
     #[test]
