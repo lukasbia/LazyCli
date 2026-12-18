@@ -60,10 +60,20 @@ fn save_config(config: &Config) -> io::Result<()> {
 
 #[derive(Clone)]
 struct Message { role: String, content: String }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ModelInfo {
+    id: String,
+    name: String,
+    reasoning: bool,
+    coding: bool,
+    text_only: bool,
+    free: bool,
+}
 enum Reply {
     Question { prompt: String, options: Vec<String>, answer_tx: Sender<String> },
     Finished(Result<(String, u64, u64), String>),
-    Models(Result<Vec<(String, String)>, String>),
+    Models(Result<Vec<ModelInfo>, String>),
 }
 struct PendingQuestion { prompt: String, options: Vec<String> }
 #[derive(Clone, Copy)]
@@ -111,7 +121,7 @@ struct App {
     provider_picker: bool,
     provider_key_modal: bool,
     model_picker: bool,
-    models: Vec<(String, String)>,
+    models: Vec<ModelInfo>,
     model_selected: usize,
     model_row_rects: Vec<Rect>,
     provider_selected: usize,
@@ -148,7 +158,7 @@ impl App {
             self.open_provider_picker();
             return;
         }
-        if text == "/models" && self.config.provider == "OpenCode" && !self.config.api_key.is_empty() { self.fetch_opencode_models(); return; }
+        if text == "/models" && !self.config.provider.is_empty() && !self.config.api_key.is_empty() { self.fetch_provider_models(); return; }
         if text == "/quit" || text == "/exit" { self.should_quit = true; return; }
         if text == "/clear" { self.messages.clear(); self.status = "Conversation cleared".into(); return; }
         if text == "/help" {
@@ -182,10 +192,10 @@ impl App {
                 "No API key configured. Type / or run /provider to connect a provider.".into() });
             return;
         }
-        if self.config.provider == "OpenCode" && self.config.model.is_empty() {
+        if self.config.model.is_empty() {
             self.messages.push(Message { role: "assistant".into(), content:
-                "Select an OpenCode model first. Run /models.".into() });
-            self.fetch_opencode_models();
+                "Select a model first. Run /models.".into() });
+            self.fetch_provider_models();
             return;
         }
         self.busy = true;
@@ -225,7 +235,7 @@ impl App {
         let provider = PROVIDERS[self.provider_selected];
         self.config.provider = provider.name.to_string();
         self.config.base_url = provider.base_url.to_string();
-        self.config.model = if provider.name == "OpenCode" { String::new() } else { provider.model.to_string() };
+        self.config.model.clear();
         self.config.api_key = key;
         match save_config(&self.config) {
             Ok(()) => {
@@ -234,25 +244,27 @@ impl App {
                 self.provider_key_input.clear();
                 self.status = format!("{} is ready to use", provider.name);
                 self.logs.push(format!("{} provider configured.", provider.name));
-                if provider.name == "OpenCode" { self.fetch_opencode_models(); }
+                self.fetch_provider_models();
             }
             Err(error) => self.status = format!("Could not save provider: {error}"),
         }
     }
-    fn fetch_opencode_models(&mut self) {
-        self.status = "Loading OpenCode models…".into();
+    fn fetch_provider_models(&mut self) {
+        self.status = format!("Loading {} models…", self.config.provider);
         let tx = self.tx.clone();
         let key = self.config.api_key.clone();
+        let provider = self.config.provider.clone();
+        let base_url = self.config.base_url.clone();
         thread::spawn(move || {
-            let result = fetch_opencode_models(&key);
+            let result = fetch_provider_models(&provider, &base_url, &key);
             let _ = tx.send(Reply::Models(result));
         });
     }
     fn select_model(&mut self, index: usize) {
-        if let Some((id, _)) = self.models.get(index) {
-            self.config.model = id.clone();
+        if let Some(model) = self.models.get(index) {
+            self.config.model = model.id.clone();
             match save_config(&self.config) {
-                Ok(()) => { self.model_picker = false; self.status = format!("OpenCode model selected: {id}"); self.logs.push(format!("Model changed to {id}.")); }
+                Ok(()) => { self.model_picker = false; self.status = format!("{} model selected: {}", self.config.provider, model.id); self.logs.push(format!("Model changed to {}.", model.id)); }
                 Err(error) => self.status = format!("Could not save model: {error}"),
             }
         }
@@ -282,14 +294,14 @@ impl App {
                 }
                 Reply::Models(result) => {
                     match result {
-                        Ok(models) if models.is_empty() => self.status = "No Chat Completions models are available for this key.".into(),
+                        Ok(models) if models.is_empty() => self.status = format!("No compatible chat models are available for {}.", self.config.provider),
                         Ok(models) => {
                             self.models = models;
-                            self.model_selected = self.models.iter().position(|(id, _)| id == &self.config.model).unwrap_or(0);
+                            self.model_selected = self.models.iter().position(|model| model.id == self.config.model).unwrap_or(0);
                             self.model_picker = true;
-                            self.status = format!("{} OpenCode models available", self.models.len());
+                            self.status = format!("{} {} models available", self.models.len(), self.config.provider);
                         }
-                        Err(error) => { self.status = format!("Could not load OpenCode models: {error}"); self.logs.push("OpenCode model discovery failed.".into()); }
+                        Err(error) => { self.status = format!("Could not load OpenCode models: {error}"); self.logs.push(format!("{} model discovery failed.", self.config.provider)); }
                     }
                 }
                 Reply::Finished(result) => {
@@ -334,29 +346,121 @@ impl App {
         }
     }
 }
-fn fetch_opencode_models(api_key: &str) -> Result<Vec<(String, String)>, String> {
-    let client = reqwest::blocking::Client::builder().timeout(Duration::from_secs(30)).build().map_err(|e| e.to_string())?;
-    let response = client.get("https://opencode.ai/inference/v1/models").bearer_auth(api_key).send().map_err(|e| e.to_string())?;
-    let status = response.status();
-    let body: serde_json::Value = response.json().map_err(|e| format!("Invalid model-list response ({status}): {e}"))?;
-    if !status.is_success() {
-        let message = body["error"]["message"].as_str().or_else(|| body["message"].as_str()).unwrap_or("OpenCode rejected the model-list request");
-        return Err(format!("HTTP {status}: {message}"));
+fn fetch_provider_models(provider: &str, base_url: &str, api_key: &str) -> Result<Vec<ModelInfo>, String> {
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .build().map_err(|e| e.to_string())?;
+
+    if provider == "Perplexity" {
+        return Ok(perplexity_models());
     }
-    parse_opencode_models(&body)
+
+    let (url, google_key_auth) = match provider {
+        "OpenCode" => ("https://opencode.ai/inference/v1/models".to_string(), false),
+        "Google Gemini" => ("https://generativelanguage.googleapis.com/v1beta/openai/models".to_string(), false),
+        _ => (format!("{}/models", base_url.trim_end_matches('/')), false),
+    };
+
+    let mut request = client.get(&url);
+    if google_key_auth {
+        request = request.query(&[("key", api_key)]);
+    } else {
+        request = request.bearer_auth(api_key);
+    }
+    let response = request.send().map_err(|e| format!("{provider} model-list request failed: {e}"))?;
+    let status = response.status();
+    let body: serde_json::Value = response.json()
+        .map_err(|e| format!("Invalid {provider} model-list response ({status}): {e}"))?;
+    if !status.is_success() {
+        let message = body["error"]["message"].as_str()
+            .or_else(|| body["message"].as_str())
+            .unwrap_or("provider rejected the model-list request");
+        return Err(format!("{provider} HTTP {status}: {message}"));
+    }
+    parse_provider_models(provider, &body)
 }
 
-fn parse_opencode_models(body: &serde_json::Value) -> Result<Vec<(String, String)>, String> {
-    let data = body["data"].as_array().ok_or("OpenCode model list did not contain a data array")?;
-    let mut models: Vec<(String, String)> = data.iter().filter_map(|model| {
-        let id = model["id"].as_str()?;
-        let api = model.get("api")?.as_object()?;
-        if !api.contains_key("chat-completions") { return None; }
-        let name = model["name"].as_str().unwrap_or(id);
-        Some((id.to_string(), name.to_string()))
-    }).collect();
-    models.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+fn parse_provider_models(provider: &str, body: &serde_json::Value) -> Result<Vec<ModelInfo>, String> {
+    let data = body["data"].as_array()
+        .or_else(|| body["models"].as_array())
+        .ok_or_else(|| format!("{provider} model list did not contain a data/models array"))?;
+    let mut models = Vec::new();
+    for item in data {
+        let raw_id = item["id"].as_str()
+            .or_else(|| item["name"].as_str());
+        let Some(raw_id) = raw_id else { continue };
+        let id = raw_id.strip_prefix("models/").unwrap_or(raw_id);
+        if id.trim().is_empty() || !is_chat_model(provider, id, item) { continue; }
+        let name = item["name"].as_str()
+            .filter(|name| !name.starts_with("models/"))
+            .unwrap_or(id);
+        let pricing = &item["pricing"];
+        let prompt_free = pricing["prompt"].as_str().is_some_and(|v| v.parse::<f64>().unwrap_or(1.0) == 0.0)
+            || pricing["prompt"].as_f64().is_some_and(|v| v == 0.0);
+        let completion_free = pricing["completion"].as_str().is_some_and(|v| v.parse::<f64>().unwrap_or(1.0) == 0.0)
+            || pricing["completion"].as_f64().is_some_and(|v| v == 0.0);
+        let free = id.ends_with(":free")
+            || item["free"].as_bool() == Some(true)
+            || (provider == "OpenRouter" && prompt_free && completion_free)
+            || provider == "Groq";
+        let combined = format!("{} {}", id, name).to_ascii_lowercase();
+        let reasoning = item["reasoning"].as_bool() == Some(true)
+            || item["supported_parameters"].as_array().is_some_and(|values| values.iter().any(|v| v.as_str() == Some("reasoning")))
+            || ["reason", "thinking", "think", "deepseek-r", "qwq", " o1", "o3-", "o4-"].iter().any(|word| combined.contains(word));
+        let coding = ["code", "coder", "codex", "devstral", "starcoder", "codestral"].iter().any(|word| combined.contains(word))
+            || (provider == "OpenAI" && (combined.contains("gpt-") || combined.contains("o3") || combined.contains("o4")))
+            || (provider == "DeepSeek" && !combined.contains("vl"));
+        let text_only = is_text_only(item);
+        models.push(ModelInfo {
+            id: id.to_string(), name: name.to_string(), reasoning, coding, text_only, free,
+        });
+    }
+    models.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    models.dedup_by(|a, b| a.id == b.id);
     Ok(models)
+}
+
+fn is_chat_model(provider: &str, id: &str, item: &serde_json::Value) -> bool {
+    if provider == "OpenCode" {
+        return item["api"].as_object().is_some_and(|api| api.contains_key("chat-completions"));
+    }
+    if provider == "Mistral" {
+        return item["job"].as_str().is_none_or(|job| job == "chat");
+    }
+    if provider == "Google Gemini" {
+        return id.starts_with("gemini-") || id.starts_with("models/gemini-");
+    }
+    if provider == "OpenRouter" {
+        return item["architecture"]["modality"].as_str().is_none_or(|m| m.contains("->text"))
+            && !id.contains("embed") && !id.contains("rerank") && !id.contains("moderation");
+    }
+    let lower = id.to_ascii_lowercase();
+    !["embed", "rerank", "whisper", "transcribe", "speech", "tts", "audio", "image", "moderation", "guard", "safety"]
+        .iter().any(|part| lower.contains(part))
+}
+
+fn is_text_only(item: &serde_json::Value) -> bool {
+    let input = item["architecture"]["input_modalities"].as_array()
+        .or_else(|| item["input_modalities"].as_array());
+    let output = item["architecture"]["output_modalities"].as_array()
+        .or_else(|| item["output_modalities"].as_array());
+    match (input, output) {
+        (Some(input), Some(output)) => input.iter().all(|v| v.as_str() == Some("text"))
+            && output.iter().all(|v| v.as_str() == Some("text")),
+        _ => true,
+    }
+}
+
+fn perplexity_models() -> Vec<ModelInfo> {
+    ["sonar", "sonar-pro", "sonar-reasoning", "sonar-reasoning-pro", "sonar-deep-research"]
+        .iter().map(|id| ModelInfo {
+            id: (*id).to_string(), name: (*id).to_string(),
+            reasoning: id.contains("reasoning"), coding: false, text_only: true, free: false,
+        }).collect()
+}
+
+fn parse_opencode_models(body: &serde_json::Value) -> Result<Vec<ModelInfo>, String> {
+    parse_provider_models("OpenCode", body)
 }
 
 fn send_chat(config: &Config, history: &[(String, String)], mode: Mode, ui_tx: &Sender<Reply>) -> Result<(String, u64, u64), String> {
@@ -639,7 +743,7 @@ fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(Paragraph::new(stats).block(Block::default().borders(Borders::ALL).title(" usage ")), cols[1]);
 }
 fn draw_command_menu(frame: &mut Frame, app: &App) {
-    let commands = [("/provider", "Choose a provider and enter its API key"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy CLI")];
+    let commands = [("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy CLI")];
     let query = app.input.to_lowercase();
     let matches: Vec<_> = commands.iter().filter(|(command, _)| command.starts_with(&query)).collect();
     if matches.is_empty() { return; }
@@ -658,14 +762,21 @@ fn draw_command_menu(frame: &mut Frame, app: &App) {
 fn draw_model_picker(frame: &mut Frame, app: &mut App) {
     let area = centered_rect(72, 76, frame.area());
     frame.render_widget(Clear, area);
-    let block = Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)).title(" OpenCode models · Chat Completions ");
+    let block = Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)).title(format!(" {} models · Chat Completions ", app.config.provider));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let visible = inner.height.saturating_sub(2) as usize;
     let start = app.model_selected.saturating_sub(visible.saturating_sub(1));
-    let rows = app.models.iter().enumerate().skip(start).take(visible).map(|(i, (id, name))| {
+    let rows = app.models.iter().enumerate().skip(start).take(visible).map(|(i, model)| {
         let marker = if i == app.model_selected { "›" } else { " " };
-        Row::new(vec![Cell::from(format!("{marker} {name}")), Cell::from(id.as_str())]).style(if i == app.model_selected { Style::default().fg(Color::White).add_modifier(Modifier::BOLD) } else { Style::default().fg(Color::Gray) })
+        let mut tags = Vec::new();
+        if model.reasoning { tags.push("Reasoning"); }
+        if model.coding { tags.push("Coding"); }
+        if model.text_only { tags.push("Text-only"); }
+        if model.free { tags.push("(free)"); }
+        let details = if tags.is_empty() { "General".to_string() } else { tags.join(" · ") };
+        Row::new(vec![Cell::from(format!("{marker} {}", model.name)), Cell::from(format!("{}  [{}]", model.id, details))])
+            .style(if i == app.model_selected { Style::default().fg(Color::White).add_modifier(Modifier::BOLD) } else { Style::default().fg(Color::Gray) })
     });
     let table = Table::new(rows, [Constraint::Percentage(52), Constraint::Percentage(48)]).column_spacing(2);
     app.model_row_rects.clear();
@@ -820,7 +931,7 @@ fn run(app: &mut App) -> io::Result<()> {
                             KeyCode::Up => app.model_selected = app.model_selected.saturating_sub(1),
                             KeyCode::Down => app.model_selected = (app.model_selected + 1).min(app.models.len().saturating_sub(1)),
                             KeyCode::Enter => app.select_model(app.model_selected),
-                            KeyCode::Char('r') => { app.model_picker = false; app.fetch_opencode_models(); }
+                            KeyCode::Char('r') => { app.model_picker = false; app.fetch_provider_models(); }
                             _ => {}
                         }
                     } else if app.provider_key_modal {
@@ -929,7 +1040,33 @@ mod tests {
             { "id": "claude-sonnet", "name": "Claude", "api": { "messages": {} } }
         ]});
         let models = parse_opencode_models(&body).unwrap();
-        assert_eq!(models, vec![("kimi-k3".to_string(), "Kimi K3".to_string())]);
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].id, "kimi-k3");
+    }
+
+    #[test]
+    fn openrouter_models_include_free_and_capability_tags() {
+        let body = serde_json::json!({ "data": [
+            { "id": "deepseek/deepseek-r1:free", "name": "DeepSeek R1", "architecture": { "input_modalities": ["text"], "output_modalities": ["text"], "modality": "text->text" }, "pricing": { "prompt": "0", "completion": "0" } },
+            { "id": "openai/gpt-4.1", "name": "GPT 4.1", "architecture": { "input_modalities": ["text"], "output_modalities": ["text"], "modality": "text->text" }, "pricing": { "prompt": "0.00001", "completion": "0.00002" } }
+        ]});
+        let models = parse_provider_models("OpenRouter", &body).unwrap();
+        assert_eq!(models.len(), 2);
+        assert!(models[0].free);
+        assert!(models[0].reasoning);
+        assert!(models.iter().any(|m| m.id == "openai/gpt-4.1" && m.coding));
+    }
+
+    #[test]
+    fn provider_model_catalog_filters_non_chat_models() {
+        let body = serde_json::json!({ "data": [
+            { "id": "llama-3.3-70b", "active": true },
+            { "id": "whisper-large-v3" },
+            { "id": "text-embedding-3-large" }
+        ]});
+        let models = parse_provider_models("Groq", &body).unwrap();
+        assert_eq!(models.len(), 1);
+        assert!(models[0].free);
     }
 
     #[test]
