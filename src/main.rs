@@ -149,7 +149,6 @@ impl App {
                 "Commands: /provider, /clear, /help, /quit".into() });
             return;
         }
-        if text == "/setup" { self.setup = true; self.setup_field = 0; return; }
         if self.pending_question.is_some() {
             if !self.custom_answer_mode {
                 if let Ok(number) = text.parse::<usize>() {
@@ -173,7 +172,7 @@ impl App {
         self.logs.push("Message sent.".into());
         if self.config.api_key.is_empty() {
             self.messages.push(Message { role: "assistant".into(), content:
-                "No API key configured. Run /setup to connect a provider.".into() });
+                "No API key configured. Type / or run /provider to connect a provider.".into() });
             return;
         }
         self.busy = true;
@@ -633,6 +632,15 @@ fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
         } else {
             lines.push(Line::from(value.as_str()));
         }
+        let provider_label = if app.config.provider.is_empty() {
+            "No provider · type / to connect".to_string()
+        } else {
+            format!("{} · {}", app.config.provider, app.config.model)
+        };
+        lines.push(Line::from(Span::styled(
+            provider_label,
+            Style::default().fg(Color::DarkGray),
+        )));
     }
 
     frame.render_widget(
@@ -745,4 +753,35 @@ fn run(app: &mut App) -> io::Result<()> {
     execute!(io::stdout(), DisableMouseCapture)?;
     ratatui::restore();
     result
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn provider_presets_are_complete_and_unique() {
+        for (index, provider) in PROVIDERS.iter().enumerate() {
+            assert!(!provider.name.trim().is_empty());
+            assert!(provider.base_url.starts_with("https://"));
+            assert!(!provider.model.trim().is_empty());
+            assert!(!PROVIDERS[..index].iter().any(|other| other.name == provider.name));
+        }
+    }
+
+    #[test]
+    fn default_config_does_not_claim_a_provider_is_connected() {
+        let config = Config::default();
+        assert!(config.provider.is_empty());
+        assert!(config.base_url.is_empty());
+        assert!(config.model.is_empty());
+        assert!(config.api_key.is_empty());
+    }
+
+    #[test]
+    fn mode_switches_in_both_directions() {
+        assert_eq!(Mode::Plan.next(), Mode::Build);
+        assert_eq!(Mode::Build.next(), Mode::Plan);
+    }
 }
