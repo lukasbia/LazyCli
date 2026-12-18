@@ -15,9 +15,8 @@ fn pixel_color(ch: char) -> Option<Color> {
 }
 
 /// Render a pixel sprite with half-block cells, giving two vertical pixels per terminal cell.
-pub fn render(area: Rect, buf: &mut Buffer, working: bool, tick: usize) {
+pub fn render(area: Rect, buf: &mut Buffer, state: BunnyState, tick: usize) {
     if area.width < 12 || area.height < 5 { return; }
-    let state = animation::state(working);
     let sprite = animation::frame(state, tick);
     let width = sprite.iter().map(|r| r.len()).max().unwrap_or(0);
     let max_x = area.width.saturating_sub(width as u16);
@@ -62,7 +61,7 @@ pub fn render(area: Rect, buf: &mut Buffer, working: bool, tick: usize) {
 }
 
 pub struct BunnyWidget {
-    pub working: bool,
+    pub state: BunnyState,
     pub tick: usize,
 }
 
@@ -85,7 +84,7 @@ impl Widget for BunnyWidget {
             width: inner.width,
             height: desk_y.saturating_sub(inner.y),
         };
-        render(bunny_area, buf, self.working, self.tick);
+        render(bunny_area, buf, self.state, self.tick);
 
         let desk_width = inner.width.min(22);
         let desk_x = inner.x + inner.width.saturating_sub(desk_width) / 2;
@@ -96,7 +95,7 @@ impl Widget for BunnyWidget {
             &desk,
             Style::default().fg(Color::DarkGray),
         );
-        let laptop = if self.working { "      ▰ typing ▰" } else { "      ▰ laptop ▰" };
+        let laptop = match self.state { BunnyState::Working => "      ▰ typing ▰", _ => "      ▰ laptop ▰" };
         let laptop_x = inner.x + inner.width.saturating_sub(laptop.chars().count() as u16) / 2;
         if desk_y + 1 < inner.bottom() {
             buf.set_string(
