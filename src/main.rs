@@ -61,6 +61,7 @@ struct Reply { result: Result<(String, u64, u64), String> }
 struct App {
     config: Config,
     messages: Vec<Message>,
+    logs: Vec<String>,
     input: String,
     setup: bool,
     setup_field: usize,
@@ -83,7 +84,7 @@ impl App {
             config.model.clone(), String::new()
         ];
         let (tx, rx) = mpsc::channel();
-        Self { config, messages: vec![], input: String::new(), setup, setup_field: 0,
+        Self { config, messages: vec![], logs: vec!["Bunny is resting.".into()], input: String::new(), setup, setup_field: 0,
             setup_values, busy: false, status: "Ready".into(), tokens: 0, cached: 0,
             tx, rx, tick: 0, should_quit: false }
     }
@@ -100,6 +101,7 @@ impl App {
         }
         if text == "/setup" { self.setup = true; self.setup_field = 0; return; }
         self.messages.push(Message { role: "user".into(), content: text.clone() });
+        self.logs.push("Message sent.".into());
         if self.config.api_key.is_empty() {
             self.messages.push(Message { role: "assistant".into(), content:
                 "No API key configured. Run /setup to connect a provider.".into() });
@@ -107,6 +109,7 @@ impl App {
         }
         self.busy = true;
         self.status = "Thinking".into();
+        self.logs.push("Bunny started working.".into());
         let config = self.config.clone();
         let history: Vec<(String, String)> = self.messages.iter()
             .map(|m| (m.role.clone(), m.content.clone())).collect();
@@ -125,10 +128,12 @@ impl App {
                     self.cached += cached;
                     self.messages.push(Message { role: "assistant".into(), content: answer });
                     self.status = "Ready".into();
+                    self.logs.push("Response received. Bunny is resting.".into());
                 }
                 Err(error) => {
                     self.messages.push(Message { role: "assistant".into(), content: format!("Request failed: {error}") });
                     self.status = "Request failed".into();
+                    self.logs.push("Request failed.".into());
                 }
             }
         }
@@ -147,7 +152,7 @@ impl App {
             return;
         }
         match save_config(&self.config) {
-            Ok(()) => { self.setup = false; self.status = "Provider configured".into(); }
+            Ok(()) => { self.setup = false; self.status = "Provider configured".into(); self.logs.push("Provider configuration saved.".into()); }
             Err(e) => self.status = format!("Could not save config: {e}"),
         }
     }
@@ -239,11 +244,13 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         BunnyState::Sitting => "Ready whenever you are.",
         BunnyState::Idle => "Ready whenever you are.",
     };
+    let log_lines: Vec<Line> = app.logs.iter().rev().take(5).rev().map(|entry| {
+        Line::from(Span::styled(entry.as_str(), Style::default().fg(Color::DarkGray)))
+    }).collect();
     frame.render_widget(
-        Paragraph::new(Text::from(vec![
-            Line::from(Span::styled(state, Style::default().fg(Color::Gray).add_modifier(Modifier::BOLD))),
-            Line::from(Span::styled(detail, Style::default().fg(Color::DarkGray))),
-        ])),
+        Paragraph::new(Text::from(log_lines))
+            .block(Block::default().borders(Borders::TOP).border_style(Style::default().fg(Color::DarkGray)).title(" logs "))
+            .wrap(Wrap { trim: true }),
         brand[2],
     );
 
@@ -286,12 +293,10 @@ fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
     let cols = Layout::default().direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(78), Constraint::Percentage(22)]).split(area);
     let lines: Vec<Line> = if app.messages.is_empty() {
-        vec![Line::from(Span::styled("Start a conversation by typing below.", Style::default().fg(Color::DarkGray)))]
+        vec![Line::from(Span::styled("AI responses will appear here.", Style::default().fg(Color::DarkGray)))]
     } else {
-        app.messages.iter().flat_map(|m| {
-            let name = if m.role == "user" { "You" } else { "lazy cli" };
-            std::iter::once(Line::from(Span::styled(name, Style::default().add_modifier(Modifier::BOLD))))
-                .chain(m.content.lines().map(|s| Line::from(s.to_string())))
+        app.messages.iter().filter(|m| m.role == "assistant").flat_map(|m| {
+            m.content.lines().map(|s| Line::from(s.to_string()))
                 .chain(std::iter::once(Line::from("")))
         }).collect()
     };
