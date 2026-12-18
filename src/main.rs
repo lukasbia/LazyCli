@@ -803,12 +803,16 @@ fn draw_model_picker(frame: &mut Frame, app: &mut App) {
     let rows = app.models.iter().enumerate().skip(start).take(visible).map(|(i, model)| {
         let marker = if i == app.model_selected { "›" } else { " " };
         let mut tags = Vec::new();
-        if model.reasoning { tags.push("Reasoning"); }
-        if model.coding { tags.push("Coding"); }
-        if model.text_only { tags.push("Text-only"); }
-        if model.free { tags.push("(free)"); }
-        let details = if tags.is_empty() { "General".to_string() } else { tags.join(" · ") };
-        Row::new(vec![Cell::from(format!("{marker} {}", model.name)), Cell::from(format!("{}  [{}]", model.id, details))])
+        if model.reasoning { tags.push(Span::styled("Reasoning", Style::default().fg(Color::Magenta))); }
+        if model.coding { tags.push(Span::styled("Coding", Style::default().fg(Color::Cyan))); }
+        if model.text_only { tags.push(Span::styled("Text-only", Style::default().fg(Color::Gray))); }
+        if model.free { tags.push(Span::styled("(free)", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD))); }
+        let details = if tags.is_empty() {
+            Cell::from("General")
+        } else {
+            Cell::from(Line::from(tags.into_iter().flat_map(|tag| [tag, Span::raw(" · ")].into_iter()).collect::<Vec<_>>()))
+        };
+        Row::new(vec![Cell::from(format!("{marker} {}", model.name)), Cell::from(format!("{}  ", model.id)).style(Style::default().fg(Color::DarkGray)), details])
             .style(if i == app.model_selected { Style::default().fg(Color::White).add_modifier(Modifier::BOLD) } else { Style::default().fg(Color::Gray) })
     });
     let table = Table::new(rows, [Constraint::Percentage(52), Constraint::Percentage(48)]).column_spacing(2);
