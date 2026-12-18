@@ -815,7 +815,7 @@ fn draw_model_picker(frame: &mut Frame, app: &mut App) {
         Row::new(vec![Cell::from(format!("{marker} {}", model.name)), Cell::from(format!("{}  ", model.id)).style(Style::default().fg(Color::DarkGray)), details])
             .style(if i == app.model_selected { Style::default().fg(Color::White).add_modifier(Modifier::BOLD) } else { Style::default().fg(Color::Gray) })
     });
-    let table = Table::new(rows, [Constraint::Percentage(52), Constraint::Percentage(48)]).column_spacing(2);
+    let table = Table::new(rows, [Constraint::Percentage(34), Constraint::Percentage(30), Constraint::Percentage(36)]).column_spacing(1);
     app.model_row_rects.clear();
     for i in 0..app.models.len().min(visible) {
         app.model_row_rects.push(Rect { x: inner.x, y: inner.y + i as u16, width: inner.width, height: 1 });
