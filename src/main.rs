@@ -146,7 +146,7 @@ impl App {
         let (tx, rx) = mpsc::channel();
         Self { config, messages: vec![], logs: vec!["Bunny is resting.".into()], input: String::new(), setup, setup_field: 0,
             setup_values, busy: false, mode: Mode::Build, pending_question: None, question_answer_tx: None, custom_answer_mode: false,
-            provider_picker: false, provider_key_modal: false, model_picker: false, models: Vec::new(), model_selected: 0, model_row_rects: Vec::new(), provider_selected: 0, provider_key_input: String::new(),
+            provider_picker: false, provider_key_modal: false, model_picker: false, models: Vec::new(), model_selected: 0, model_row_rects: Vec::new(), provider_selected: 0, provider_key_input: String::new(), provider_row_rects: Vec::new(),
             status: "Ready".into(), tokens: 0, cached: 0,
             tx, rx, tick: 0, should_quit: false }
     }
@@ -622,13 +622,13 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
     };
     let state = match bunny_state {
         BunnyState::Working => "BUNNY IS AT WORK",
-        BunnyState::Sitting => "BUNNY IS RESTING",
-        BunnyState::Idle => "BUNNY IS RESTING",
+        BunnyState::Walking => "BUNNY IS MOVING",
+        BunnyState::Sitting | BunnyState::Idle => "BUNNY IS RESTING",
     };
     let detail = match bunny_state {
         BunnyState::Working => "A response is on the way.",
-        BunnyState::Sitting => "Ready whenever you are.",
-        BunnyState::Idle => "Ready whenever you are.",
+        BunnyState::Walking => "Moving around the room.",
+        BunnyState::Sitting | BunnyState::Idle => "Ready whenever you are.",
     };
     let log_lines: Vec<Line> = app.logs.iter().rev().take(5).rev().map(|entry| log_line(entry)).collect();
     frame.render_widget(
