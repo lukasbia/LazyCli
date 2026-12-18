@@ -8,7 +8,7 @@ use ratatui::{
 };
 use serde::{Deserialize, Serialize};
 mod bunny;
-use bunny::renderer::BunnyWidget;
+use bunny::{animation::BunnyState, renderer::BunnyWidget};
 use std::{
     fs,
     io,
@@ -219,8 +219,23 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         brand[1],
     );
 
-    let state = if app.busy { "BUNNY IS AT WORK" } else { "BUNNY IS TAKING A BREAK" };
-    let detail = if app.busy { "A response is on the way." } else { "Ready whenever you are." };
+    let bunny_state = if app.busy {
+        BunnyState::Working
+    } else if app.messages.is_empty() {
+        BunnyState::Sitting
+    } else {
+        BunnyState::Idle
+    };
+    let state = match bunny_state {
+        BunnyState::Working => "BUNNY IS AT WORK",
+        BunnyState::Sitting => "BUNNY IS RESTING",
+        BunnyState::Idle => "BUNNY IS WANDERING",
+    };
+    let detail = match bunny_state {
+        BunnyState::Working => "A response is on the way.",
+        BunnyState::Sitting => "Ready whenever you are.",
+        BunnyState::Idle => "Taking a little stretch.",
+    };
     frame.render_widget(
         Paragraph::new(Text::from(vec![
             Line::from(Span::styled(state, Style::default().fg(Color::Gray).add_modifier(Modifier::BOLD))),
@@ -259,7 +274,7 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
     );
 
     frame.render_widget(
-        BunnyWidget { working: app.busy, tick: app.tick },
+        BunnyWidget { state: bunny_state, tick: app.tick },
         room[2],
     );
 }
