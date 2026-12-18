@@ -47,16 +47,16 @@ pub fn render(area: Rect, buf: &mut Buffer, state: BunnyState, tick: usize) {
     }
 
     // Small dark facial pixels are drawn over the white sprite.
-    let eye_y = y0 + 5;
-    for eye_x in [x0 + 6, x0 + 13] {
+    let eye_y = y0 + 3;
+    for eye_x in [x0 + 7, x0 + 14] {
         if eye_x < area.right() && eye_y < area.bottom() {
             buf.get_mut(eye_x, eye_y).set_symbol("•");
             buf.get_mut(eye_x, eye_y).set_fg(Color::Black);
         }
     }
-    if x0 + 10 < area.right() && y0 + 6 < area.bottom() {
-        buf.get_mut(x0 + 10, y0 + 6).set_symbol("▪");
-        buf.get_mut(x0 + 10, y0 + 6).set_fg(Color::Magenta);
+    if x0 + 10 < area.right() && y0 + 4 < area.bottom() {
+        buf.get_mut(x0 + 10, y0 + 4).set_symbol("▪");
+        buf.get_mut(x0 + 10, y0 + 4).set_fg(Color::LightMagenta);
     }
 }
 
