@@ -182,6 +182,12 @@ impl App {
                 "No API key configured. Type / or run /provider to connect a provider.".into() });
             return;
         }
+        if self.config.provider == "OpenCode" && self.config.model.is_empty() {
+            self.messages.push(Message { role: "assistant".into(), content:
+                "Select an OpenCode model first. Run /models.".into() });
+            self.fetch_opencode_models();
+            return;
+        }
         self.busy = true;
         self.status = "Thinking".into();
         self.logs.push("Bunny started working.".into());
