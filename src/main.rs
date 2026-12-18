@@ -551,17 +551,27 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+fn conversation_lines(messages: &[Message], busy: bool) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
+    for message in messages.iter().filter(|message| message.role == "assistant") {
+        if message.content.is_empty() {
+            lines.push(Line::from("(empty response)".to_string()));
+        } else {
+            lines.extend(message.content.lines().map(|line| Line::from(line.to_string())));
+        }
+        lines.push(Line::from(""));
+    }
+    if lines.is_empty() {
+        let placeholder = if busy { "Waiting for the API response…" } else { "AI responses will appear here." };
+        lines.push(Line::from(Span::styled(placeholder.to_string(), Style::default().fg(Color::DarkGray))));
+    }
+    lines
+}
+
 fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
     let cols = Layout::default().direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(78), Constraint::Percentage(22)]).split(area);
-    let lines: Vec<Line> = if app.messages.is_empty() {
-        vec![Line::from(Span::styled("AI responses will appear here.", Style::default().fg(Color::DarkGray)))]
-    } else {
-        app.messages.iter().filter(|m| m.role == "assistant").flat_map(|m| {
-            m.content.lines().map(|s| Line::from(s.to_string()))
-                .chain(std::iter::once(Line::from("")))
-        }).collect()
-    };
+    let lines = conversation_lines(&app.messages, app.busy);
     if let Some(question) = &app.pending_question {
         let qrows = Layout::default().direction(Direction::Vertical)
             .constraints([Constraint::Min(3), Constraint::Length((question.options.len() as u16 + 3).min(11))])
@@ -895,6 +905,25 @@ mod tests {
         ]});
         let models = parse_opencode_models(&body).unwrap();
         assert_eq!(models, vec![("kimi-k3".to_string(), "Kimi K3".to_string())]);
+    }
+
+    #[test]
+    fn api_assistant_response_is_rendered_in_conversation_lines() {
+        let messages = vec![
+            Message { role: "user".into(), content: "hello".into() },
+            Message { role: "assistant".into(), content: "API response text".into() },
+        ];
+        let rendered = conversation_lines(&messages, false);
+        let text = rendered.iter().map(|line| line.to_string()).collect::<Vec<_>>().join("\n");
+        assert!(text.contains("API response text"));
+        assert!(!text.contains("hello"));
+    }
+
+    #[test]
+    fn conversation_shows_waiting_placeholder_while_api_is_pending() {
+        let rendered = conversation_lines(&[], true);
+        let text = rendered.iter().map(|line| line.to_string()).collect::<Vec<_>>().join("\n");
+        assert!(text.contains("Waiting for the API response"));
     }
 
     #[test]
