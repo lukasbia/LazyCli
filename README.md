@@ -1,23 +1,51 @@
 # Lazy CLI
 
-A small, calm AI chat interface for the terminal, written in Rust.
+A small AI client for the terminal, written in Rust.
 
 ## Interface
 
-- A compact header with Lazy CLI branding and a dedicated bunny room
-- An animated activity indicator that stays indeterminate unless a provider exposes real progress
-- A pixel-grid bunny rendered with terminal half-block cells
-- A fixed desk and laptop inside the bunny room
-- A conversation pane with a separate usage sidebar
-- Total token usage and cached prompt-token counts when returned by the provider
-- A bottom message composer with the active provider and model in muted text
-- A focused provider setup screen opened with `/setup`
+- Minimal terminal layout with a pixel-grid bunny companion
+- Bunny rests while idle and animates while a request is running
+- Animated thought bubble while the bunny is working
+- Activity logs separate from the assistant response pane
+- Conversation pane displays assistant responses
+- Usage sidebar displays token totals and cached prompt tokens when the provider returns them
+- Indeterminate activity bar; no fabricated progress percentage
+- PLAN and BUILD modes, switched with `Shift+Tab`
+- Provider and model shown in the message composer after configuration
 
-The bunny is drawn from a reusable pixel sprite and rendered by a Ratatui widget. Its movement and typing animation are driven by the application tick rather than a collection of manually authored image frames.
+## Providers
+
+Type `/` in the message composer to display the command menu. Select a command by typing it and pressing `Enter`.
+
+Run `/provider` to open the provider picker. Choose a provider with the arrow keys and `Enter`, or click it with the mouse. Enter the API key in the next dialog and press `Enter` to save and activate it. API key input is masked. Press `Esc` to close the dialog.
+
+Configured provider presets:
+- OpenAI
+- OpenRouter
+- Google Gemini
+- DeepSeek
+- Mistral
+- Groq
+- xAI
+- Together AI
+- Perplexity
+
+The current request implementation uses an OpenAI-compatible chat-completions endpoint. Provider model availability and API capabilities are controlled by each provider and can change.
+
+## Commands
+
+- `/provider` — choose a provider and configure its API key
+- `/clear` — clear the visible conversation
+- `/help` — show available commands
+- `/quit` or `Ctrl+C` — exit
 
 ## Build
 
+Requires a working Rust toolchain and the platform's native build prerequisites.
+
 ```sh
+cargo test --all-targets
 cargo build --release
 ```
 
@@ -26,14 +54,6 @@ Run the executable:
 ```sh
 ./target/release/lazy
 ```
-
-## Keyboard and commands
-
-- Type a message and press `Enter` to send
-- `/setup` configure an OpenAI-compatible provider
-- `/clear` clear the visible conversation
-- `/help` show commands
-- `/quit` or `Ctrl+C` exit
 
 ## Configuration
 
