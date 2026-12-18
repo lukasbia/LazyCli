@@ -402,6 +402,7 @@ fn parse_provider_models(provider: &str, body: &serde_json::Value) -> Result<Vec
         let free = id.ends_with(":free")
             || item["free"].as_bool() == Some(true)
             || (provider == "OpenRouter" && prompt_free && completion_free)
+            || (provider == "Together AI" && combined_model_is_free(id, name))
             || provider == "Groq";
         let combined = format!("{} {}", id, name).to_ascii_lowercase();
         let reasoning = item["reasoning"].as_bool() == Some(true)
@@ -418,6 +419,10 @@ fn parse_provider_models(provider: &str, body: &serde_json::Value) -> Result<Vec
     models.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     models.dedup_by(|a, b| a.id == b.id);
     Ok(models)
+}
+
+fn combined_model_is_free(id: &str, name: &str) -> bool {
+    format!("{id} {name}").to_ascii_lowercase().contains("free")
 }
 
 fn is_chat_model(provider: &str, id: &str, item: &serde_json::Value) -> bool {
@@ -447,7 +452,7 @@ fn is_text_only(item: &serde_json::Value) -> bool {
     match (input, output) {
         (Some(input), Some(output)) => input.iter().all(|v| v.as_str() == Some("text"))
             && output.iter().all(|v| v.as_str() == Some("text")),
-        _ => true,
+        _ => false,
     }
 }
 
