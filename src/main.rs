@@ -80,6 +80,7 @@ struct App {
     mode: Mode,
     pending_question: Option<PendingQuestion>,
     question_answer_tx: Option<Sender<String>>,
+    custom_answer_mode: bool,
     status: String,
     tokens: u64,
     cached: u64,
@@ -98,7 +99,7 @@ impl App {
         ];
         let (tx, rx) = mpsc::channel();
         Self { config, messages: vec![], logs: vec!["Bunny is resting.".into()], input: String::new(), setup, setup_field: 0,
-            setup_values, busy: false, mode: Mode::Build, pending_question: None, question_answer_tx: None, status: "Ready".into(), tokens: 0, cached: 0,
+            setup_values, busy: false, mode: Mode::Build, pending_question: None, question_answer_tx: None, custom_answer_mode: false, status: "Ready".into(), tokens: 0, cached: 0,
             tx, rx, tick: 0, should_quit: false }
     }
     fn submit(&mut self) {
@@ -114,6 +115,15 @@ impl App {
         }
         if text == "/setup" { self.setup = true; self.setup_field = 0; return; }
         if self.pending_question.is_some() {
+            if !self.custom_answer_mode {
+                if let Ok(number) = text.parse::<usize>() {
+                    if self.pending_question.as_ref().is_some_and(|q| number == q.options.len() + 1) {
+                        self.custom_answer_mode = true;
+                        self.status = "Type your custom answer".into();
+                        return;
+                    }
+                }
+            }
             let answer = self.resolve_question_answer(&text);
             if let Some(tx) = self.question_answer_tx.take() { let _ = tx.send(answer); }
             self.pending_question = None;
@@ -145,6 +155,7 @@ impl App {
     }
     fn resolve_question_answer(&self, text: &str) -> String {
         let trimmed = text.trim();
+        if self.custom_answer_mode { return trimmed.to_string(); }
         if let Ok(number) = trimmed.parse::<usize>() {
             if number > 0 {
                 if let Some(question) = &self.pending_question {
@@ -163,11 +174,13 @@ impl App {
                     self.logs.push("Agent asked a question.".into());
                     self.pending_question = Some(PendingQuestion { prompt, options });
                     self.question_answer_tx = Some(answer_tx);
+                    self.custom_answer_mode = false;
                 }
                 Reply::Finished(result) => {
                     self.busy = false;
                     self.pending_question = None;
                     self.question_answer_tx = None;
+                    self.custom_answer_mode = false;
                     match result {
                         Ok((answer, tokens, cached)) => {
                             self.tokens += tokens;
@@ -417,7 +430,7 @@ fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
         for (i, option) in question.options.iter().enumerate() {
             rows.push(Row::new(vec![Cell::from((i + 1).to_string()), Cell::from(option.as_str())]));
         }
-        rows.push(Row::new(vec![Cell::from("—"), Cell::from("Type your own answer instead")]));
+        rows.push(Row::new(vec![Cell::from((question.options.len() + 1).to_string()), Cell::from("Custom answer")]));
         let table = Table::new(rows, [Constraint::Length(4), Constraint::Min(10)])
             .header(Row::new(vec!["#", "Answer"]).style(Style::default().add_modifier(Modifier::BOLD)))
             .block(Block::default().borders(Borders::ALL).title(format!(" question · {}", question.prompt)))
@@ -457,10 +470,10 @@ fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
         )));
     } else if app.pending_question.is_some() {
         lines.push(Line::from(if value.is_empty() {
-            "Enter a choice number or type a custom answer..."
+            if app.custom_answer_mode { "Type your custom answer..." } else { "Enter a choice number, or select the custom-answer row..." }
         } else { value.as_str() }));
         lines.push(Line::from(Span::styled(
-            "Enter: send answer   Number: choose listed option",
+            if app.custom_answer_mode { "Enter: send custom answer" } else { "Enter: select choice or custom answer" },
             Style::default().fg(Color::DarkGray),
         )));
     } else {
