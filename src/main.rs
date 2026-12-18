@@ -181,32 +181,67 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(block, area);
     let cols = Layout::default().direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(65), Constraint::Percentage(35)]).split(inner);
-    let left = Layout::default().direction(Direction::Vertical)
-        .constraints([Constraint::Length(2), Constraint::Length(1), Constraint::Min(1)]).split(cols[0]);
-    let title = Paragraph::new(Line::from(vec![
-        Span::styled("lazy cli", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-        Span::raw("  "),
-        Span::styled("AI terminal", Style::default().fg(Color::DarkGray)),
-    ]));
-    frame.render_widget(title, left[0]);
-    let label = if app.busy { format!("{}  Working…", ["|", "/", "-", "\\"][app.tick % 4]) } else { "Idle".into() };
-    let progress = Paragraph::new(label).style(Style::default().fg(Color::Gray));
-    frame.render_widget(progress, left[1]);
-    let gauge = Gauge::default().gauge_style(Style::default().fg(Color::Gray).bg(Color::DarkGray))
-        .ratio(if app.busy { ((app.tick % 10) as f64 + 1.0) / 10.0 } else { 0.0 })
-        .label(if app.busy { "processing (indeterminate)" } else { "waiting for a message" });
-    frame.render_widget(gauge, left[2]);
 
-    let bunny = if app.busy {
-        vec!["  /\\_/\\", " ( o.o )", "  > ^ <", " _/|_|\\_ ", "   _| |__"]
-    } else if app.tick % 8 < 4 {
-        vec!["  /\\_/\\", " ( -.- )", "  > ^ <", "   /| |", "  /_| |_"]
+    let left = Paragraph::new(Text::from(vec![
+        Line::from(vec![
+            Span::styled("lazy cli", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+            Span::raw("  "),
+            Span::styled("AI terminal", Style::default().fg(Color::DarkGray)),
+        ]),
+        Line::from(""),
+        Line::from(Span::styled(
+            if app.busy { "Your bunny is working..." } else { "Ready when you are." },
+            Style::default().fg(Color::Gray),
+        )),
+    ]));
+    frame.render_widget(left, cols[0]);
+
+    let right = Layout::default().direction(Direction::Vertical)
+        .constraints([Constraint::Length(1), Constraint::Length(1), Constraint::Min(1)]).split(cols[1]);
+    let progress_label = if app.busy {
+        format!("{}  Working…", ["|", "/", "-", "\\\\"][app.tick % 4])
     } else {
-        vec!["  /\\_/\\", " ( o.o )", "  > ^ <", "   /| |", "  /_| |_"]
+        "Idle".into()
     };
-    let room = Paragraph::new(Text::from(bunny.into_iter().map(|s| Line::from(Span::styled(s, Style::default().fg(Color::White))).collect::<Vec<_>>()))
-        .style(Style::default().fg(Color::White)).block(Block::default().borders(Borders::LEFT).title(" desk ")));
-    frame.render_widget(room, cols[1]);
+    frame.render_widget(
+        Paragraph::new(progress_label).style(Style::default().fg(Color::Gray)),
+        right[0],
+    );
+    let gauge = Gauge::default()
+        .gauge_style(Style::default().fg(Color::Gray).bg(Color::DarkGray))
+        .ratio(if app.busy { ((app.tick % 10) as f64 + 1.0) / 10.0 } else { 0.0 })
+        .label(if app.busy { "processing…" } else { "waiting" });
+    frame.render_widget(gauge, right[1]);
+
+    let bunny_lines = if app.busy {
+        vec![
+            "  /\\_/\\     ______",
+            " ( o.o )   | ____ |",
+            "  > ^ <    ||____||",
+            "           |______|",
+        ]
+    } else if app.tick % 8 < 4 {
+        vec![
+            " /\\_/\\",
+            "( o.o )",
+            " > ^ <",
+            "  /| |",
+        ]
+    } else {
+        vec![
+            "  /\\_/\\",
+            " ( -.- )",
+            "  > ^ <",
+            "  /| |",
+        ]
+    };
+    let room = Paragraph::new(Text::from(
+        bunny_lines.into_iter()
+            .map(|line| Line::from(Span::styled(line, Style::default().fg(Color::White))))
+            .collect::<Vec<_>>(),
+    ))
+    .block(Block::default().borders(Borders::LEFT).title(" bunny room "));
+    frame.render_widget(room, right[2]);
 }
 fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
     let cols = Layout::default().direction(Direction::Horizontal)
