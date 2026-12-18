@@ -173,7 +173,7 @@ fn draw(frame: &mut Frame, app: &App) {
     let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(13),
+            Constraint::Length(14),
             Constraint::Min(5),
             Constraint::Length(4),
         ])
