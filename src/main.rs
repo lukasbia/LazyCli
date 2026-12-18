@@ -499,9 +499,7 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         BunnyState::Sitting => "Ready whenever you are.",
         BunnyState::Idle => "Ready whenever you are.",
     };
-    let log_lines: Vec<Line> = app.logs.iter().rev().take(5).rev().map(|entry| {
-        Line::from(Span::styled(entry.as_str(), Style::default().fg(Color::DarkGray)))
-    }).collect();
+    let log_lines: Vec<Line> = app.logs.iter().rev().take(5).rev().map(|entry| log_line(entry)).collect();
     frame.render_widget(
         Paragraph::new(Text::from(log_lines))
             .block(Block::default().borders(Borders::TOP).border_style(Style::default().fg(Color::DarkGray)).title(" logs "))
@@ -551,13 +549,36 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+fn semantic_color(text: &str) -> Color {
+    let trimmed = text.trim_start();
+    let lower = trimmed.to_ascii_lowercase();
+    if trimmed.starts_with('-') || lower.starts_with("deleted:") || lower.starts_with("removed:") {
+        Color::Red
+    } else if trimmed.starts_with('+') || ["added:", "created:", "finished", "completed", "success", "done"]
+        .iter().any(|word| lower.starts_with(word)) {
+        Color::Green
+    } else if ["error", "failed", "failure", "request failed", "could not", "denied"]
+        .iter().any(|word| lower.contains(word)) {
+        Color::Red
+    } else if ["warning", "deprecated", "pending"]
+        .iter().any(|word| lower.starts_with(word)) {
+        Color::Yellow
+    } else if trimmed.starts_with("```") {
+        Color::Cyan
+    } else {
+        Color::Gray
+    }
+}
+
 fn conversation_lines(messages: &[Message], busy: bool) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     for message in messages.iter().filter(|message| message.role == "assistant") {
         if message.content.is_empty() {
-            lines.push(Line::from("(empty response)".to_string()));
+            lines.push(Line::from(Span::styled("(empty response)".to_string(), Style::default().fg(Color::DarkGray))));
         } else {
-            lines.extend(message.content.lines().map(|line| Line::from(line.to_string())));
+            lines.extend(message.content.lines().map(|line| {
+                Line::from(Span::styled(line.to_string(), Style::default().fg(semantic_color(line))))
+            }));
         }
         lines.push(Line::from(""));
     }
@@ -566,6 +587,10 @@ fn conversation_lines(messages: &[Message], busy: bool) -> Vec<Line<'static>> {
         lines.push(Line::from(Span::styled(placeholder.to_string(), Style::default().fg(Color::DarkGray))));
     }
     lines
+}
+
+fn log_line(entry: &str) -> Line<'static> {
+    Line::from(Span::styled(entry.to_string(), Style::default().fg(semantic_color(entry))))
 }
 
 fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
@@ -905,6 +930,25 @@ mod tests {
         ]});
         let models = parse_opencode_models(&body).unwrap();
         assert_eq!(models, vec![("kimi-k3".to_string(), "Kimi K3".to_string())]);
+    }
+
+    #[test]
+    fn semantic_colors_mark_additions_and_success_green() {
+        assert_eq!(semantic_color("+ new file"), Color::Green);
+        assert_eq!(semantic_color("Finished successfully"), Color::Green);
+        assert_eq!(semantic_color("Added: feature"), Color::Green);
+    }
+
+    #[test]
+    fn semantic_colors_mark_deletions_and_errors_red() {
+        assert_eq!(semantic_color("- removed line"), Color::Red);
+        assert_eq!(semantic_color("Deleted: old file"), Color::Red);
+        assert_eq!(semantic_color("Request failed: timeout"), Color::Red);
+    }
+
+    #[test]
+    fn semantic_colors_mark_warnings_yellow() {
+        assert_eq!(semantic_color("Warning: deprecated API"), Color::Yellow);
     }
 
     #[test]
