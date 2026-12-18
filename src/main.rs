@@ -3,7 +3,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span, Text},
-    widgets::{Block, Borders, Paragraph, Wrap},
+    widgets::{Block, Borders, Cell, Paragraph, Row, Table, Wrap},
     Frame,
 };
 use serde::{Deserialize, Serialize};
@@ -56,7 +56,17 @@ fn save_config(config: &Config) -> io::Result<()> {
 
 #[derive(Clone)]
 struct Message { role: String, content: String }
-struct Reply { result: Result<(String, u64, u64), String> }
+enum Reply {
+    Question { prompt: String, options: Vec<String>, answer_tx: Sender<String> },
+    Finished(Result<(String, u64, u64), String>),
+}
+struct PendingQuestion { prompt: String, options: Vec<String> }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode { Plan, Build }
+impl Mode {
+    fn label(self) -> &'static str { match self { Self::Plan => "PLAN", Self::Build => "BUILD" } }
+    fn next(self) -> Self { match self { Self::Plan => Self::Build, Self::Build => Self::Plan } }
+}
 
 struct App {
     config: Config,
@@ -67,6 +77,9 @@ struct App {
     setup_field: usize,
     setup_values: [String; 4],
     busy: bool,
+    mode: Mode,
+    pending_question: Option<PendingQuestion>,
+    question_answer_tx: Option<Sender<String>>,
     status: String,
     tokens: u64,
     cached: u64,
@@ -85,7 +98,7 @@ impl App {
         ];
         let (tx, rx) = mpsc::channel();
         Self { config, messages: vec![], logs: vec!["Bunny is resting.".into()], input: String::new(), setup, setup_field: 0,
-            setup_values, busy: false, status: "Ready".into(), tokens: 0, cached: 0,
+            setup_values, busy: false, mode: Mode::Build, pending_question: None, question_answer_tx: None, status: "Ready".into(), tokens: 0, cached: 0,
             tx, rx, tick: 0, should_quit: false }
     }
     fn submit(&mut self) {
@@ -100,6 +113,16 @@ impl App {
             return;
         }
         if text == "/setup" { self.setup = true; self.setup_field = 0; return; }
+        if self.pending_question.is_some() {
+            let answer = self.resolve_question_answer(&text);
+            if let Some(tx) = self.question_answer_tx.take() { let _ = tx.send(answer); }
+            self.pending_question = None;
+            self.input.clear();
+            self.busy = true;
+            self.status = "Thinking".into();
+            self.logs.push("Question answered.".into());
+            return;
+        }
         self.messages.push(Message { role: "user".into(), content: text.clone() });
         self.logs.push("Message sent.".into());
         if self.config.api_key.is_empty() {
@@ -114,26 +137,51 @@ impl App {
         let history: Vec<(String, String)> = self.messages.iter()
             .map(|m| (m.role.clone(), m.content.clone())).collect();
         let tx = self.tx.clone();
+        let mode = self.mode;
         thread::spawn(move || {
-            let result = send_chat(&config, &history);
-            let _ = tx.send(Reply { result });
+            let result = send_chat(&config, &history, mode, &tx);
+            let _ = tx.send(Reply::Finished(result));
         });
     }
-    fn poll_reply(&mut self) {
-        if let Ok(reply) = self.rx.try_recv() {
-            self.busy = false;
-            match reply.result {
-                Ok((answer, tokens, cached)) => {
-                    self.tokens += tokens;
-                    self.cached += cached;
-                    self.messages.push(Message { role: "assistant".into(), content: answer });
-                    self.status = "Ready".into();
-                    self.logs.push("Response received. Bunny is resting.".into());
+    fn resolve_question_answer(&self, text: &str) -> String {
+        let trimmed = text.trim();
+        if let Ok(number) = trimmed.parse::<usize>() {
+            if number > 0 {
+                if let Some(question) = &self.pending_question {
+                    if number <= question.options.len() { return question.options[number - 1].clone(); }
                 }
-                Err(error) => {
-                    self.messages.push(Message { role: "assistant".into(), content: format!("Request failed: {error}") });
-                    self.status = "Request failed".into();
-                    self.logs.push("Request failed.".into());
+            }
+        }
+        trimmed.to_string()
+    }
+    fn poll_reply(&mut self) {
+        while let Ok(reply) = self.rx.try_recv() {
+            match reply {
+                Reply::Question { prompt, options, answer_tx } => {
+                    self.busy = false;
+                    self.status = "Waiting for your answer".into();
+                    self.logs.push("Agent asked a question.".into());
+                    self.pending_question = Some(PendingQuestion { prompt, options });
+                    self.question_answer_tx = Some(answer_tx);
+                }
+                Reply::Finished(result) => {
+                    self.busy = false;
+                    self.pending_question = None;
+                    self.question_answer_tx = None;
+                    match result {
+                        Ok((answer, tokens, cached)) => {
+                            self.tokens += tokens;
+                            self.cached += cached;
+                            self.messages.push(Message { role: "assistant".into(), content: answer });
+                            self.status = "Ready".into();
+                            self.logs.push("Response received. Bunny is resting.".into());
+                        }
+                        Err(error) => {
+                            self.messages.push(Message { role: "assistant".into(), content: format!("Request failed: {error}") });
+                            self.status = "Request failed".into();
+                            self.logs.push("Request failed.".into());
+                        }
+                    }
                 }
             }
         }
@@ -157,25 +205,72 @@ impl App {
         }
     }
 }
-fn send_chat(config: &Config, history: &[(String, String)]) -> Result<(String, u64, u64), String> {
+fn send_chat(config: &Config, history: &[(String, String)], mode: Mode, ui_tx: &Sender<Reply>) -> Result<(String, u64, u64), String> {
     let url = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
-    let messages: Vec<serde_json::Value> = history.iter()
-        .map(|(role, content)| serde_json::json!({"role": role, "content": content})).collect();
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(180)).build().map_err(|e| e.to_string())?;
-    let response = client.post(url).bearer_auth(&config.api_key)
-        .json(&serde_json::json!({"model": config.model, "messages": messages, "stream": false}))
-        .send().map_err(|e| e.to_string())?;
-    let status = response.status();
-    let body: serde_json::Value = response.json().map_err(|e| format!("Invalid response ({status}): {e}"))?;
-    if !status.is_success() {
-        return Err(body["error"]["message"].as_str().unwrap_or("Provider returned an error").to_string());
+    let mut messages: Vec<serde_json::Value> = vec![serde_json::json!({
+        "role": "system",
+        "content": match mode {
+            Mode::Plan => "You are Lazy CLI in PLAN mode. Only analyze, explain, ask clarifying questions, and produce plans. Do not implement, write, modify, or claim to execute code or files. Use the question tool when user input is needed.",
+            Mode::Build => "You are Lazy CLI in BUILD mode. Focus only on implementation: produce code, concrete edits, and build-oriented work. Do not switch into planning-only behavior. Use the question tool when required information is missing."
+        }
+    })];
+    messages.extend(history.iter().map(|(role, content)| serde_json::json!({"role": role, "content": content})));
+    let tools = [serde_json::json!({
+        "type": "function",
+        "function": {
+            "name": "question",
+            "description": "Ask the user for missing information. Show numbered choices; the user can enter a number or type a custom answer.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string"},
+                    "options": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 8}
+                },
+                "required": ["prompt", "options"],
+                "additionalProperties": false
+            }
+        }
+    })];
+    let client = reqwest::blocking::Client::builder().timeout(Duration::from_secs(180))
+        .build().map_err(|e| e.to_string())?;
+    let mut total_tokens = 0u64;
+    let mut cached_tokens = 0u64;
+    for _ in 0..8 {
+        let response = client.post(&url).bearer_auth(&config.api_key)
+            .json(&serde_json::json!({"model": config.model, "messages": messages, "tools": tools, "tool_choice": "auto", "stream": false}))
+            .send().map_err(|e| e.to_string())?;
+        let status = response.status();
+        let body: serde_json::Value = response.json().map_err(|e| format!("Invalid response ({status}): {e}"))?;
+        if !status.is_success() {
+            return Err(body["error"]["message"].as_str().unwrap_or("Provider returned an error").to_string());
+        }
+        total_tokens += body["usage"]["total_tokens"].as_u64().unwrap_or(0);
+        cached_tokens += body["usage"]["prompt_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0);
+        let message = body["choices"][0]["message"].clone();
+        let calls = message["tool_calls"].as_array().cloned().unwrap_or_default();
+        if calls.is_empty() {
+            let answer = message["content"].as_str().ok_or("Provider response did not contain message content")?.to_string();
+            return Ok((answer, total_tokens, cached_tokens));
+        }
+        messages.push(message);
+        for call in calls {
+            let call_id = call["id"].as_str().ok_or("Tool call did not include an id")?.to_string();
+            let name = call["function"]["name"].as_str().unwrap_or("");
+            if name != "question" { return Err(format!("Unsupported tool requested: {name}")); }
+            let args: serde_json::Value = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or("{}"))
+                .map_err(|e| format!("Invalid question tool arguments: {e}"))?;
+            let prompt = args["prompt"].as_str().unwrap_or("I need more information.").to_string();
+            let options: Vec<String> = args["options"].as_array().ok_or("Question tool did not provide options")?
+                .iter().filter_map(|v| v.as_str().map(str::to_string)).collect();
+            if options.is_empty() { return Err("Question tool needs at least one option".into()); }
+            let (answer_tx, answer_rx) = mpsc::channel();
+            ui_tx.send(Reply::Question { prompt, options, answer_tx })
+                .map_err(|_| "Could not display the agent question".to_string())?;
+            let answer = answer_rx.recv().map_err(|_| "Question response was cancelled".to_string())?;
+            messages.push(serde_json::json!({"role": "tool", "tool_call_id": call_id, "content": answer}));
+        }
     }
-    let answer = body["choices"][0]["message"]["content"].as_str()
-        .ok_or("Provider response did not contain message content")?.to_string();
-    let tokens = body["usage"]["total_tokens"].as_u64().unwrap_or(0);
-    let cached = body["usage"]["prompt_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0);
-    Ok((answer, tokens, cached))
+    Err("Agent reached the tool-call limit for one request.".into())
 }
 
 fn draw(frame: &mut Frame, app: &App) {
