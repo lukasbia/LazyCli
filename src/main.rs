@@ -28,9 +28,9 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            provider: "OpenAI".into(),
-            base_url: "https://api.openai.com/v1".into(),
-            model: "gpt-4o-mini".into(),
+            provider: String::new(),
+            base_url: String::new(),
+            model: String::new(),
             api_key: String::new(),
         }
     }
@@ -138,9 +138,14 @@ impl App {
         self.config.base_url = self.setup_values[1].trim().trim_end_matches('/').to_string();
         self.config.model = self.setup_values[2].trim().to_string();
         self.config.api_key = self.setup_values[3].trim().to_string();
-        if self.config.provider.is_empty() { self.config.provider = "Custom".into(); }
-        if self.config.base_url.is_empty() { self.config.base_url = "https://api.openai.com/v1".into(); }
-        if self.config.model.is_empty() { self.config.model = "gpt-4o-mini".into(); }
+        if self.config.provider.is_empty()
+            || self.config.base_url.is_empty()
+            || self.config.model.is_empty()
+            || self.config.api_key.is_empty()
+        {
+            self.status = "Complete all provider fields before saving.".into();
+            return;
+        }
         match save_config(&self.config) {
             Ok(()) => { self.setup = false; self.status = "Provider configured".into(); }
             Err(e) => self.status = format!("Could not save config: {e}"),
@@ -221,20 +226,18 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
 
     let bunny_state = if app.busy {
         BunnyState::Working
-    } else if app.messages.is_empty() {
-        BunnyState::Sitting
     } else {
         BunnyState::Idle
     };
     let state = match bunny_state {
         BunnyState::Working => "BUNNY IS AT WORK",
         BunnyState::Sitting => "BUNNY IS RESTING",
-        BunnyState::Idle => "BUNNY IS WANDERING",
+        BunnyState::Idle => "BUNNY IS RESTING",
     };
     let detail = match bunny_state {
         BunnyState::Working => "A response is on the way.",
         BunnyState::Sitting => "Ready whenever you are.",
-        BunnyState::Idle => "Taking a little stretch.",
+        BunnyState::Idle => "Ready whenever you are.",
     };
     frame.render_widget(
         Paragraph::new(Text::from(vec![
@@ -313,7 +316,6 @@ fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
 fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
     let value = if app.setup { &app.setup_values[app.setup_field] } else { &app.input };
     let title = if app.setup { " provider setup " } else { " message " };
-    let provider = format!("{} · {}", app.config.provider, app.config.model);
     let mut lines = Vec::new();
 
     if app.setup {
@@ -332,10 +334,6 @@ fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
         } else {
             lines.push(Line::from(value.as_str()));
         }
-        lines.push(Line::from(Span::styled(
-            provider,
-            Style::default().fg(Color::DarkGray),
-        )));
     }
 
     frame.render_widget(
