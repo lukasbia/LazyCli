@@ -89,11 +89,11 @@ impl Widget for BunnyWidget {
 
         let desk_width = inner.width.min(22);
         let desk_x = inner.x + inner.width.saturating_sub(desk_width) / 2;
-        let desk = "────────────────────";
+        let desk = "─".repeat(desk_width as usize);
         buf.set_string(
             desk_x,
             desk_y,
-            &desk[..desk_width as usize],
+            &desk,
             Style::default().fg(Color::DarkGray),
         );
         let laptop = if self.working { "      ▰ typing ▰" } else { "      ▰ laptop ▰" };
