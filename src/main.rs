@@ -673,8 +673,8 @@ fn run(app: &mut App) -> io::Result<()> {
         terminal.draw(|f| draw(f, app))?;
         if app.should_quit { break Ok(()); }
         if event::poll(Duration::from_millis(100))? {
-            if let Event::Key(key) = event::read()? {
-                if key.kind == event::KeyEventKind::Press {
+            match event::read()? {
+                Event::Key(key) if key.kind == event::KeyEventKind::Press => {
                     if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
                         app.should_quit = true;
                     } else if app.provider_key_modal {
@@ -719,15 +719,18 @@ fn run(app: &mut App) -> io::Result<()> {
                             _ => {}
                         }
                     }
-                } else if let Event::Mouse(mouse) = event::read()? {
-                    if mouse.kind == MouseEventKind::Down(MouseButton::Left) && app.provider_picker {
+                }
+                Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
+                    if app.provider_picker {
                         if let Some(index) = app.provider_row_rects.iter().position(|r| {
-                            mouse.column >= r.x && mouse.column < r.right() && mouse.row >= r.y && mouse.row < r.bottom()
+                            mouse.column >= r.x && mouse.column < r.right()
+                                && mouse.row >= r.y && mouse.row < r.bottom()
                         }) {
                             app.choose_provider(index);
                         }
                     }
                 }
+                _ => {}
             }
         }
     };
