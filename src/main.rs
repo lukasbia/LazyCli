@@ -299,7 +299,7 @@ fn draw_setup(frame: &mut Frame, area: Rect, app: &App) {
     ];
     for (i, label) in fields.iter().enumerate() {
         let value = if i == 3 { if app.setup_values[i].is_empty() { "(not set)" } else { "********" } }
-            else if app.setup_values[i].is_empty() { "(empty)" } else { &app.setup_values[i] };
+            else if app.setup_values[i].is_empty() { "(empty)" } else { app.setup_values[i].as_str() };
         lines.push(Line::from(vec![
             Span::styled(format!("{}  ", label), if i == app.setup_field { Style::default().fg(Color::White).add_modifier(Modifier::BOLD) } else { Style::default().fg(Color::DarkGray) }),
             Span::raw(value.to_string()),
