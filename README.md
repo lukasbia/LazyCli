@@ -22,7 +22,7 @@ Run `/provider` to open the provider picker. Choose a provider with the arrow ke
 
 Configured provider presets:
 - OpenAI
-- OpenCode (live model discovery)
+- OpenCode
 - OpenRouter
 - Google Gemini
 - DeepSeek
@@ -32,12 +32,22 @@ Configured provider presets:
 - Together AI
 - Perplexity
 
-The current request implementation uses an OpenAI-compatible chat-completions endpoint. Provider model availability and API capabilities are controlled by each provider and can change.
+After saving a provider key, Lazy CLI loads that provider's available chat models and opens the model picker. Use `/models` at any time to refresh the catalog or switch models. Catalogs use each provider's model-list API where available; Perplexity currently uses its documented Sonar chat-model catalog.
+
+The model picker labels models by likely use:
+- `Reasoning` — models whose metadata or model identifier indicates reasoning/thinking support.
+- `Coding` — models identified as code-specialized or commonly coding-capable.
+- `Text-only` — models whose catalog metadata reports text input and text output, or whose model entry does not report multimodal input.
+- `(free)` — models confirmed free by provider metadata or an explicitly free provider tier. OpenRouter free variants are detected from zero pricing or the `:free` suffix; Groq's active catalog is marked free under its free developer tier.
+
+Capability labels are discovery hints, not benchmark guarantees. A free label does not bypass rate limits, account eligibility, provider quotas, regional restrictions, or plan requirements. Providers can change model access and pricing.
+
+All listed providers use the shared OpenAI-compatible Chat Completions request path. If a model rejects function/tool parameters, Lazy CLI retries without the optional question tool so ordinary text chat can still work. Models that require a different API protocol are not shown as compatible chat models.
 
 ## Commands
 
 - `/provider` — choose a provider and configure its API key
-- `/models` — refresh and choose an OpenCode model (only when OpenCode is configured)
+- `/models` — refresh and choose a model for the configured provider
 - `/clear` — clear the visible conversation
 - `/help` — show available commands
 - `/quit` or `Ctrl+C` — exit
@@ -64,8 +74,6 @@ Configuration is stored in the operating system's user config directory under `l
 
 ### OpenCode
 
-Connect an OpenCode Console personal API key or service-account key through `/provider`. After saving the key, Lazy CLI requests the authenticated catalog from `https://opencode.ai/inference/v1/models` and opens a model picker. Use the arrow keys and Enter, or click a model. Run `/models` later to refresh or change it.
+Connect an OpenCode Console personal API key or service-account key through `/provider`. Lazy CLI requests the authenticated catalog from `https://opencode.ai/inference/v1/models` and only offers entries declaring Chat Completions support. The request endpoint is `https://opencode.ai/inference/openai/v1/chat/completions`.
 
-Lazy CLI currently offers only catalog entries that declare the OpenAI Chat Completions API, because its chat and question-tool implementation uses that protocol. The request endpoint is `https://opencode.ai/inference/openai/v1/chat/completions`. Models using Responses, Anthropic Messages, Gemini, or other API families are not shown yet.
-
-OpenCode documents that free-tier chat models are only available from within OpenCode; external clients receive HTTP 403 even with an API key. Use a paid model or an eligible OpenCode Go model from another client. A key may also need the Models: Read permission for model discovery. Model access and billing are controlled by OpenCode.
+OpenCode free-tier chat models are restricted to OpenCode's own clients; external clients can receive HTTP 403 even when those models appear in the catalog. Use a paid model or an eligible OpenCode Go model from another client. A key may need Models: Read permission for discovery.
