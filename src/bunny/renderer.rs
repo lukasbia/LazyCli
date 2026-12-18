@@ -1,5 +1,6 @@
 use ratatui::{
     buffer::Buffer,
+    widgets::{Block, Borders, Widget},
     layout::Rect,
     style::{Color, Style},
 };
@@ -54,5 +55,22 @@ pub fn render(area: Rect, buf: &mut Buffer, working: bool, tick: usize) {
     if x0 + 10 < area.right() && y0 + 6 < area.bottom() {
         buf.get_mut(x0 + 10, y0 + 6).set_symbol("▪");
         buf.get_mut(x0 + 10, y0 + 6).set_fg(Color::Magenta);
+    }
+}
+
+pub struct BunnyWidget {
+    pub working: bool,
+    pub tick: usize,
+}
+
+impl Widget for BunnyWidget {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        let block = Block::default()
+            .borders(Borders::LEFT)
+            .border_style(Style::default().fg(Color::DarkGray))
+            .title(" bunny room ");
+        let inner = block.inner(area);
+        block.render(area, buf);
+        render(inner, buf, self.working, self.tick);
     }
 }
