@@ -75,7 +75,7 @@ struct App {
 impl App {
     fn new() -> Self {
         let config = load_config();
-        let setup = config.api_key.is_empty();
+        let setup = false;
         let setup_values = [
             config.provider.clone(), config.base_url.clone(),
             config.model.clone(), String::new()
@@ -168,83 +168,126 @@ fn send_chat(config: &Config, history: &[(String, String)]) -> Result<(String, u
 
 fn draw(frame: &mut Frame, app: &App) {
     let area = frame.area();
-    let rows = Layout::default().direction(Direction::Vertical)
-        .constraints([Constraint::Length(8), Constraint::Min(5), Constraint::Length(5)]).split(area);
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(9),
+            Constraint::Min(5),
+            Constraint::Length(4),
+        ])
+        .split(area);
+
     draw_header(frame, rows[0], app);
-    if app.setup { draw_setup(frame, rows[1], app); }
-    else { draw_conversation(frame, rows[1], app); }
+    if app.setup {
+        draw_setup(frame, rows[1], app);
+    } else {
+        draw_conversation(frame, rows[1], app);
+    }
     draw_input(frame, rows[2], app);
 }
+
 fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
-    let block = Block::default().borders(Borders::ALL).title(" lazy cli ");
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
-    let cols = Layout::default().direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(65), Constraint::Percentage(35)]).split(inner);
+    let outer = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::DarkGray))
+        .title(" lazy cli ");
+    let inner = outer.inner(area);
+    frame.render_widget(outer, area);
 
-    let left = Paragraph::new(Text::from(vec![
-        Line::from(vec![
-            Span::styled("lazy cli", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-            Span::raw("  "),
-            Span::styled("AI terminal", Style::default().fg(Color::DarkGray)),
-        ]),
-        Line::from(""),
-        Line::from(Span::styled(
-            if app.busy { "Your bunny is working..." } else { "Ready when you are." },
-            Style::default().fg(Color::Gray),
-        )),
-    ]));
-    frame.render_widget(left, cols[0]);
+    let columns = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(62), Constraint::Percentage(38)])
+        .split(inner);
 
-    let right = Layout::default().direction(Direction::Vertical)
-        .constraints([Constraint::Length(1), Constraint::Length(1), Constraint::Min(1)]).split(cols[1]);
-    let progress_label = if app.busy {
-        format!("{}  Working…", ["|", "/", "-", "\\\\"][app.tick % 4])
-    } else {
-        "Idle".into()
-    };
+    let brand = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(2), Constraint::Length(1), Constraint::Min(1)])
+        .split(columns[0]);
+
     frame.render_widget(
-        Paragraph::new(progress_label).style(Style::default().fg(Color::Gray)),
-        right[0],
+        Paragraph::new(Line::from(vec![
+            Span::styled("lazy", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+            Span::styled(" cli", Style::default().fg(Color::Gray)),
+        ])),
+        brand[0],
     );
-    let progress_bar = if app.busy {
-        let offset = app.tick % 7;
-        format!("[{}###{}]", " ".repeat(offset), " ".repeat(6 - offset))
-    } else {
-        "[          ]".to_string()
-    };
     frame.render_widget(
-        Paragraph::new(progress_bar).style(Style::default().fg(Color::Gray)),
-        right[1],
+        Paragraph::new("A quiet place for your AI.")
+            .style(Style::default().fg(Color::DarkGray)),
+        brand[1],
     );
 
-    let bunny_lines: Vec<String> = if app.busy {
+    let state = if app.busy { "BUNNY IS WORKING" } else { "BUNNY IS RELAXING" };
+    let detail = if app.busy { "Your request is being processed." } else { "Waiting for your next message." };
+    frame.render_widget(
+        Paragraph::new(Text::from(vec![
+            Line::from(Span::styled(state, Style::default().fg(Color::Gray).add_modifier(Modifier::BOLD))),
+            Line::from(Span::styled(detail, Style::default().fg(Color::DarkGray))),
+        ])),
+        brand[2],
+    );
+
+    let room = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(1), Constraint::Length(1), Constraint::Min(1)])
+        .split(columns[1]);
+
+    let progress_title = if app.busy {
+        "Working · completion estimate unavailable"
+    } else {
+        "Waiting for a request"
+    };
+    frame.render_widget(
+        Paragraph::new(progress_title).style(Style::default().fg(Color::DarkGray)),
+        room[0],
+    );
+
+    let bar = if app.busy {
+        let phase = app.tick % 12;
+        let start = phase.min(8);
+        let mut cells = vec!['─'; 12];
+        for cell in cells.iter_mut().skip(start).take(4) { *cell = '━'; }
+        format!("[{}]", cells.into_iter().collect::<String>())
+    } else {
+        "[────────────]".to_string()
+    };
+    frame.render_widget(
+        Paragraph::new(bar).style(Style::default().fg(if app.busy { Color::White } else { Color::DarkGray })),
+        room[1],
+    );
+
+    let scene = if app.busy {
         vec![
-            "  /\\_/\\    ______".into(),
-            " ( o.o )  | ____ |".into(),
-            "  > ^ <   ||____||".into(),
-            "  /| |    |______|".into(),
+            "  /\\    /\\      .--------.",
+            " /  \\__/  \\     |  ____  |",
+            "|   o    o   |    | |____| |",
+            "|     ᴗ      |    '--------'",
+            " \\_________/       |______|",
         ]
     } else {
-        let step = app.tick % 10;
-        let offset = if step <= 5 { step } else { 10 - step };
-        let padding = " ".repeat(offset);
-        let face = if app.tick % 4 < 2 { "( o.o )" } else { "( -.- )" };
+        let step = app.tick % 8;
+        let offset = if step < 4 { step } else { 7 - step };
+        let pad = " ".repeat(offset);
         vec![
-            format!("{} /\\_/\\      ______", padding),
-            format!("{}{}    | ____ |", padding, face),
-            format!("{} > ^ <     ||____||", padding),
-            format!("{}  /| |     |______|", padding),
+            format!("{}  /\\    /\\", pad),
+            format!("{} /  \\__/  \\", pad),
+            format!("{}|   o    o   |", pad),
+            format!("{}|     ᴗ      |", pad),
+            format!("{} \\_________/", pad),
         ]
     };
-    let room = Paragraph::new(Text::from(
-        bunny_lines.into_iter()
+    let scene_text = Text::from(
+        scene.into_iter()
             .map(|line| Line::from(Span::styled(line, Style::default().fg(Color::White))))
             .collect::<Vec<_>>(),
-    ))
-    .block(Block::default().borders(Borders::LEFT).title(" bunny room "));
-    frame.render_widget(room, right[2]);
+    );
+    frame.render_widget(
+        Paragraph::new(scene_text)
+            .block(Block::default().borders(Borders::LEFT).border_style(Style::default().fg(Color::DarkGray)).title(" bunny room ")),
+        columns[1],
+    );
 }
+
 fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
     let cols = Layout::default().direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(78), Constraint::Percentage(22)]).split(area);
@@ -274,22 +317,39 @@ fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
 }
 fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
     let value = if app.setup { &app.setup_values[app.setup_field] } else { &app.input };
-    let shown = if app.setup && app.setup_field == 3 { "*".repeat(value.len()) } else { value.clone() };
     let title = if app.setup { " provider setup " } else { " message " };
-    let footer = if app.setup {
-        format!("Tab: next field  Enter: next/save  Esc: cancel  |  Field {}/4", app.setup_field + 1)
+    let provider = format!("{} · {}", app.config.provider, app.config.model);
+    let mut lines = Vec::new();
+
+    if app.setup {
+        let shown = if app.setup_field == 3 { "*".repeat(value.len()) } else { value.clone() };
+        lines.push(Line::from(shown));
+        lines.push(Line::from(Span::styled(
+            "Tab: next field   Enter: next/save   Esc: cancel",
+            Style::default().fg(Color::DarkGray),
+        )));
     } else {
-        format!("{}  ·  {}", app.config.provider, app.config.model)
-    };
-    let content = Text::from(vec![
-        Line::from(shown),
-        Line::from(Span::styled(footer, Style::default().fg(Color::DarkGray))),
-    ]);
+        if value.is_empty() {
+            lines.push(Line::from(Span::styled(
+                "Type a message...",
+                Style::default().fg(Color::DarkGray),
+            )));
+        } else {
+            lines.push(Line::from(value.as_str()));
+        }
+        lines.push(Line::from(Span::styled(
+            provider,
+            Style::default().fg(Color::DarkGray),
+        )));
+    }
+
     frame.render_widget(
-        Paragraph::new(content).block(Block::default().borders(Borders::ALL).title(title)),
+        Paragraph::new(Text::from(lines))
+            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(title)),
         area,
     );
 }
+
 fn draw_setup(frame: &mut Frame, area: Rect, app: &App) {
     let fields = ["Provider name", "API base URL", "Model", "API key"];
     let mut lines = vec![
