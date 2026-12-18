@@ -213,26 +213,23 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         .label(if app.busy { "processing…" } else { "waiting" });
     frame.render_widget(gauge, right[1]);
 
-    let bunny_lines = if app.busy {
+    let bunny_lines: Vec<String> = if app.busy {
         vec![
-            "  /\\_/\\     ______",
-            " ( o.o )   | ____ |",
-            "  > ^ <    ||____||",
-            "           |______|",
-        ]
-    } else if app.tick % 8 < 4 {
-        vec![
-            " /\\_/\\",
-            "( o.o )",
-            " > ^ <",
-            "  /| |",
+            "  /\\_/\\    ______".into(),
+            " ( o.o )  | ____ |".into(),
+            "  > ^ <   ||____||".into(),
+            "  /| |    |______|".into(),
         ]
     } else {
+        let step = app.tick % 10;
+        let offset = if step <= 5 { step } else { 10 - step };
+        let padding = " ".repeat(offset);
+        let face = if app.tick % 4 < 2 { "( o.o )" } else { "( -.- )" };
         vec![
-            "  /\\_/\\",
-            " ( -.- )",
-            "  > ^ <",
-            "  /| |",
+            format!("{} /\\_/\\      ______", padding),
+            format!("{}{}    | ____ |", padding, face),
+            format!("{} > ^ <     ||____||", padding),
+            format!("{}  /| |     |______|", padding),
         ]
     };
     let room = Paragraph::new(Text::from(
