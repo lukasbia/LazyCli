@@ -1,6 +1,17 @@
 # Lazy CLI
 
-A Rust terminal AI client with an animated pixel-bunny workspace.
+A Rust terminal AI client with a minimal chat interface and a small bunny workspace.
+
+## Interface
+
+- Header with Lazy CLI branding and bunny room
+- Indeterminate activity bar while the assistant is working
+- Conversation view with a separate usage panel
+- Token and cached-token counters when reported by the provider
+- Bottom message composer with the active provider and model shown in muted text
+- Provider setup opened with `/setup`
+
+The bunny and desk are currently rendered as a terminal-character prototype. A later interface pass can replace this with a true pixel-cell sprite and more detailed idle/typing frames.
 
 ## Build
 
@@ -14,14 +25,13 @@ Run the executable:
 ./target/release/lazy
 ```
 
-On first launch, enter a provider name, OpenAI-compatible API base URL, model, and API key. The initial implementation uses the `/chat/completions` endpoint.
+## Keyboard and commands
 
-## Commands
-
-- `/setup` configure a provider
+- Type a message and press `Enter` to send
+- `/setup` configure an OpenAI-compatible provider
 - `/clear` clear the visible conversation
 - `/help` show commands
-- `/quit` exit
+- `/quit` or `Ctrl+C` exit
 
 ## Configuration
 
