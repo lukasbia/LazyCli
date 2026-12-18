@@ -69,6 +69,7 @@ struct PendingQuestion { prompt: String, options: Vec<String> }
 struct ProviderPreset { name: &'static str, base_url: &'static str, model: &'static str }
 const PROVIDERS: &[ProviderPreset] = &[
     ProviderPreset { name: "OpenAI", base_url: "https://api.openai.com/v1", model: "gpt-4.1-mini" },
+    ProviderPreset { name: "OpenCode", base_url: "https://opencode.ai/inference/openai/v1", model: "kimi-k3" },
     ProviderPreset { name: "OpenRouter", base_url: "https://openrouter.ai/api/v1", model: "openai/gpt-4.1-mini" },
     ProviderPreset { name: "Google Gemini", base_url: "https://generativelanguage.googleapis.com/v1beta/openai/", model: "gemini-2.5-flash" },
     ProviderPreset { name: "DeepSeek", base_url: "https://api.deepseek.com", model: "deepseek-v4-flash" },
