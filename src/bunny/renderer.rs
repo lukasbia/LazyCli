@@ -26,7 +26,7 @@ pub fn render(area: Rect, buf: &mut Buffer, state: BunnyState, tick: usize) {
     let max_x = area.width.saturating_sub(sprite_width);
     let offset = animation::horizontal_offset(state, tick, max_x);
     let x0 = area.x.saturating_add(offset);
-    let y0 = area.y;
+    let y0 = area.y.saturating_add(animation::vertical_offset(state, tick));
 
     for y in (0..sprite.len()).step_by(2) {
         let terminal_y = y0.saturating_add((y / 2) as u16);
