@@ -30,27 +30,15 @@ pub fn render(area: Rect, buf: &mut Buffer, state: BunnyState, tick: usize) {
 
     for y in (0..sprite.len()).step_by(2) {
         let terminal_y = y0.saturating_add((y / 2) as u16);
-        if terminal_y >= area.bottom() {
-            continue;
-        }
+        if terminal_y >= area.bottom() { continue; }
 
         for x in 0..width {
-            let x = x as u16;
-            let screen_x = x0.saturating_add(x);
-            if screen_x >= area.right() {
-                continue;
-            }
+            let screen_x = x0.saturating_add(x as u16);
+            if screen_x >= area.right() { continue; }
 
-            let top = sprite.get(y)
-                .and_then(|row| row.chars().nth(x as usize))
-                .and_then(pixel_color);
-            let bottom = sprite.get(y + 1)
-                .and_then(|row| row.chars().nth(x as usize))
-                .and_then(pixel_color);
-
-            if top.is_none() && bottom.is_none() {
-                continue;
-            }
+            let top = sprite.get(y).and_then(|row| row.chars().nth(x)).and_then(pixel_color);
+            let bottom = sprite.get(y + 1).and_then(|row| row.chars().nth(x)).and_then(pixel_color);
+            if top.is_none() && bottom.is_none() { continue; }
 
             let symbol = match (top, bottom) {
                 (Some(_), Some(_)) => "█",
@@ -66,13 +54,12 @@ pub fn render(area: Rect, buf: &mut Buffer, state: BunnyState, tick: usize) {
         }
     }
 
-    // Face details are placed over the same logical face area in every pose.
     let eye_y = y0.saturating_add(3);
     if eye_y < area.bottom() {
         for eye_x in [x0.saturating_add(7), x0.saturating_add(14)] {
             if eye_x < area.right() {
                 let eye = buf.get_mut(eye_x, eye_y);
-                eye.set_symbol(if state == BunnyState::Idle && tick % 40 >= 37 { "─" } else { "•" });
+                eye.set_symbol(if state == BunnyState::Idle && tick % 40 >= 32 { "─" } else { "•" });
                 eye.set_fg(Color::Black);
             }
         }
@@ -84,6 +71,24 @@ pub fn render(area: Rect, buf: &mut Buffer, state: BunnyState, tick: usize) {
         nose.set_symbol("▪");
         nose.set_fg(Color::LightMagenta);
     }
+}
+
+/// Animated thought bubble. The changing symbols are decorative indicators,
+/// not generated model content.
+fn render_thought_bubble(area: Rect, buf: &mut Buffer, tick: usize) {
+    if area.width < 10 || area.height < 4 { return; }
+
+    let symbols = ["* ? .", "0 / +", "? # *", "+ . =", "# ? /", ". * 0"];
+    let text = symbols[(tick / 3) % symbols.len()];
+    let x = area.right().saturating_sub(9);
+    let y = area.y.saturating_add(1);
+    if x < area.x || x + 9 > area.right() || y + 3 >= area.bottom() { return; }
+
+    let style = Style::default().fg(Color::LightMagenta);
+    buf.set_string(x, y,     "┌───────┐", style);
+    buf.set_string(x, y + 1, format!("│{text: <7}│"), style);
+    buf.set_string(x, y + 2, "└──╴    ", style);
+    buf.set_string(x.saturating_sub(2), y + 3, "·  ", Style::default().fg(Color::DarkGray));
 }
 
 pub struct BunnyWidget {
@@ -100,40 +105,12 @@ impl Widget for BunnyWidget {
         let inner = block.inner(area);
         block.render(area, buf);
 
-        if inner.width < 15 || inner.height < 5 {
-            return;
-        }
+        if inner.width < 15 || inner.height < 5 { return; }
 
-        let desk_y = inner.bottom().saturating_sub(2);
-        let bunny_area = Rect {
-            x: inner.x,
-            y: inner.y,
-            width: inner.width,
-            height: desk_y.saturating_sub(inner.y),
-        };
-        render(bunny_area, buf, self.state, self.tick);
-
-        let desk_width = inner.width.min(22);
-        let desk_x = inner.x + inner.width.saturating_sub(desk_width) / 2;
-        buf.set_string(
-            desk_x,
-            desk_y,
-            "─".repeat(desk_width as usize),
-            Style::default().fg(Color::DarkGray),
-        );
-
-        let laptop = match self.state {
-            BunnyState::Working => "      ▰ typing ▰",
-            _ => "      ▰ laptop ▰",
-        };
-        let laptop_x = inner.x + inner.width.saturating_sub(laptop.chars().count() as u16) / 2;
-        if desk_y + 1 < inner.bottom() {
-            buf.set_string(
-                laptop_x,
-                desk_y + 1,
-                laptop,
-                Style::default().fg(Color::Gray),
-            );
+        // The bunny stays in its room; while thinking, symbols float beside its head.
+        render(inner, buf, self.state, self.tick);
+        if self.state == BunnyState::Working {
+            render_thought_bubble(inner, buf, self.tick);
         }
     }
 }
