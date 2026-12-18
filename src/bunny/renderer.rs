@@ -74,6 +74,37 @@ impl Widget for BunnyWidget {
             .title(" bunny room ");
         let inner = block.inner(area);
         block.render(area, buf);
-        render(inner, buf, self.working, self.tick);
+
+        if inner.width < 15 || inner.height < 5 { return; }
+
+        // Keep the desk fixed while the bunny moves around the room.
+        let desk_y = inner.bottom().saturating_sub(2);
+        let bunny_area = Rect {
+            x: inner.x,
+            y: inner.y,
+            width: inner.width,
+            height: desk_y.saturating_sub(inner.y),
+        };
+        render(bunny_area, buf, self.working, self.tick);
+
+        let desk_width = inner.width.min(22);
+        let desk_x = inner.x + inner.width.saturating_sub(desk_width) / 2;
+        let desk = "────────────────────";
+        buf.set_string(
+            desk_x,
+            desk_y,
+            &desk[..desk_width as usize],
+            Style::default().fg(Color::DarkGray),
+        );
+        let laptop = if self.working { "      ▰ typing ▰" } else { "      ▰ laptop ▰" };
+        let laptop_x = inner.x + inner.width.saturating_sub(laptop.chars().count() as u16) / 2;
+        if desk_y + 1 < inner.bottom() {
+            buf.set_string(
+                laptop_x,
+                desk_y + 1,
+                laptop,
+                Style::default().fg(Color::Gray),
+            );
+        }
     }
 }
