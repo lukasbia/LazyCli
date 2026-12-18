@@ -1,14 +1,10 @@
-use crossterm::{
-    event::{self, Event, KeyCode, KeyModifiers},
-    execute,
-    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
-};
+use crossterm::event::{self, Event, KeyCode, KeyModifiers};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span, Text},
     widgets::{Block, Borders, Gauge, Paragraph, Wrap},
-    DefaultTerminal, Frame,
+    Frame,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -275,13 +271,7 @@ fn draw_setup(frame: &mut Frame, area: Rect, app: &App) {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    enable_raw_mode()?;
-    let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen)?;
-    let result = run(&mut App::new());
-    disable_raw_mode()?;
-    execute!(io::stdout(), LeaveAlternateScreen)?;
-    result?;
+    run(&mut App::new())?;
     Ok(())
 }
 fn run(app: &mut App) -> io::Result<()> {
