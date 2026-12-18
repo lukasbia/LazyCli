@@ -404,6 +404,7 @@ fn parse_provider_models(provider: &str, body: &serde_json::Value) -> Result<Vec
             || item["free"].as_bool() == Some(true)
             || (prompt_free && completion_free)
             || (provider == "Together AI" && combined_model_is_free(id, name))
+            || (provider == "Google Gemini" && gemini_free_model(id))
             || provider == "Groq";
         let combined = format!("{} {}", id, name).to_ascii_lowercase();
         let reasoning = item["reasoning"].as_bool() == Some(true)
@@ -425,6 +426,17 @@ fn parse_provider_models(provider: &str, body: &serde_json::Value) -> Result<Vec
 
 fn combined_model_is_free(id: &str, name: &str) -> bool {
     format!("{id} {name}").to_ascii_lowercase().contains("free")
+}
+
+fn gemini_free_model(id: &str) -> bool {
+    matches!(id,
+        "gemini-4-hydrogen"
+        | "gemini-3.8-flash"
+        | "gemini-3.6-flash"
+        | "gemini-3.5-flash-lite"
+        | "gemini-3.1-flash-lite"
+        | "gemini-2.5-flash-lite"
+    )
 }
 
 fn is_chat_model(provider: &str, id: &str, item: &serde_json::Value) -> bool {
@@ -1083,6 +1095,14 @@ mod tests {
         assert!(models[0].free);
         assert!(models[0].reasoning);
         assert!(models.iter().any(|m| m.id == "openai/gpt-4.1" && m.coding));
+    }
+
+    #[test]
+    fn gemini_free_tier_models_are_tagged_without_tagging_paid_models() {
+        assert!(gemini_free_model("gemini-4-hydrogen"));
+        assert!(gemini_free_model("gemini-3.8-flash"));
+        assert!(!gemini_free_model("gemini-4-carbon"));
+        assert!(!gemini_free_model("gemini-4-neon"));
     }
 
     #[test]
