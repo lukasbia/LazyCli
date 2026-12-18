@@ -410,7 +410,8 @@ fn parse_provider_models(provider: &str, body: &serde_json::Value) -> Result<Vec
             || item["supported_parameters"].as_array().is_some_and(|values| values.iter().any(|v| v.as_str() == Some("reasoning")))
             || ["reason", "thinking", "think", "deepseek-r", "qwq", " o1", "o3-", "o4-"].iter().any(|word| combined.contains(word));
         let coding = ["code", "coder", "codex", "devstral", "starcoder", "codestral"].iter().any(|word| combined.contains(word))
-            || (provider == "OpenAI" && (combined.contains("gpt-") || combined.contains("o3") || combined.contains("o4")))
+            || combined.contains("gpt-")
+            || combined.contains("codellama")
             || (provider == "DeepSeek" && !combined.contains("vl"));
         let text_only = is_text_only(item);
         models.push(ModelInfo {
@@ -625,16 +626,6 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         BunnyState::Working
     } else {
         BunnyState::Idle
-    };
-    let state = match bunny_state {
-        BunnyState::Working => "BUNNY IS AT WORK",
-        BunnyState::Walking => "BUNNY IS MOVING",
-        BunnyState::Sitting | BunnyState::Idle => "BUNNY IS RESTING",
-    };
-    let detail = match bunny_state {
-        BunnyState::Working => "A response is on the way.",
-        BunnyState::Walking => "Moving around the room.",
-        BunnyState::Sitting | BunnyState::Idle => "Ready whenever you are.",
     };
     let log_lines: Vec<Line> = app.logs.iter().rev().take(5).rev().map(|entry| log_line(entry)).collect();
     frame.render_widget(
