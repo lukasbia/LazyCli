@@ -22,7 +22,7 @@ Run `/provider` to open the provider picker. Choose a provider with the arrow ke
 
 Configured provider presets:
 - OpenAI
-- OpenCode
+- OpenCode (live model discovery)
 - OpenRouter
 - Google Gemini
 - DeepSeek
@@ -37,6 +37,7 @@ The current request implementation uses an OpenAI-compatible chat-completions en
 ## Commands
 
 - `/provider` — choose a provider and configure its API key
+- `/models` — refresh and choose an OpenCode model (only when OpenCode is configured)
 - `/clear` — clear the visible conversation
 - `/help` — show available commands
 - `/quit` or `Ctrl+C` — exit
@@ -63,4 +64,8 @@ Configuration is stored in the operating system's user config directory under `l
 
 ### OpenCode
 
-Lazy CLI connects to OpenCode Console inference using a personal or service-account API key. The configured endpoint is `https://opencode.ai/inference/openai/v1`, and the initial model is `kimi-k3`. The current Lazy CLI request path uses OpenAI-compatible Chat Completions; model/API-family compatibility depends on the model and OpenCode's current inference support. OpenCode documents that free-tier chat models are only available from within OpenCode; external clients need eligible paid models or an OpenCode Go subscription. Create an API key in the OpenCode Console and enter it through `/provider`.
+Connect an OpenCode Console personal API key or service-account key through `/provider`. After saving the key, Lazy CLI requests the authenticated catalog from `https://opencode.ai/inference/v1/models` and opens a model picker. Use the arrow keys and Enter, or click a model. Run `/models` later to refresh or change it.
+
+Lazy CLI currently offers only catalog entries that declare the OpenAI Chat Completions API, because its chat and question-tool implementation uses that protocol. The request endpoint is `https://opencode.ai/inference/openai/v1/chat/completions`. Models using Responses, Anthropic Messages, Gemini, or other API families are not shown yet.
+
+OpenCode documents that free-tier chat models are only available from within OpenCode; external clients receive HTTP 403 even with an API key. Use a paid model or an eligible OpenCode Go model from another client. A key may also need the Models: Read permission for model discovery. Model access and billing are controlled by OpenCode.
