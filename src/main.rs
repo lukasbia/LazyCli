@@ -399,7 +399,8 @@ fn parse_provider_models(provider: &str, body: &serde_json::Value) -> Result<Vec
             || pricing["prompt"].as_f64().is_some_and(|v| v == 0.0);
         let completion_free = pricing["completion"].as_str().is_some_and(|v| v.parse::<f64>().unwrap_or(1.0) == 0.0)
             || pricing["completion"].as_f64().is_some_and(|v| v == 0.0);
-        let free = id.ends_with(":free")
+        let free = id == "openrouter/free"
+            || id.ends_with(":free")
             || item["free"].as_bool() == Some(true)
             || (prompt_free && completion_free)
             || (provider == "Together AI" && combined_model_is_free(id, name))
@@ -433,7 +434,12 @@ fn is_chat_model(provider: &str, id: &str, item: &serde_json::Value) -> bool {
         return item["job"].as_str().is_none_or(|job| job == "chat");
     }
     if provider == "Google Gemini" {
-        return id.starts_with("gemini-") || id.starts_with("models/gemini-");
+        let lower = id.to_ascii_lowercase();
+        return (lower.starts_with("gemini-") || lower.starts_with("models/gemini-"))
+            && !["embedding", "tts", "image", "aqa"].iter().any(|part| lower.contains(part));
+    }
+    if provider == "DeepSeek" {
+        return item["api"].as_object().is_none_or(|api| api.contains_key("chat-completions"));
     }
     if provider == "OpenRouter" {
         return item["architecture"]["modality"].as_str().is_none_or(|m| m.contains("->text"))
