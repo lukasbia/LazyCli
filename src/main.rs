@@ -196,7 +196,7 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
 
     let columns = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(62), Constraint::Percentage(38)])
+        .constraints([Constraint::Percentage(58), Constraint::Percentage(42)])
         .split(inner);
 
     let brand = Layout::default()
@@ -256,24 +256,24 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         room[1],
     );
 
-    let scene = if app.busy {
+    let scene: Vec<String> = if app.busy {
         vec![
             "  /\\    /\\      .--------.".to_string(),
-            " /  \\__/  \\     |  ____  |".to_string(),
-            "|   o    o   |    | |____| |".to_string(),
-            "|     ᴗ      |    '--------'".to_string(),
-            " \\_________/       |______|".to_string(),
+            " /  \\__/  \\     | LAPTOP |".to_string(),
+            "|   o    o   |     '--------'".to_string(),
+            "|     ᴗ      |        ||".to_string(),
+            " \\_________/        ||".to_string(),
         ]
     } else {
         let step = app.tick % 8;
         let offset = if step < 4 { step } else { 7 - step };
         let pad = " ".repeat(offset);
         vec![
-            format!("{}  /\\    /\\", pad),
-            format!("{} /  \\__/  \\", pad),
-            format!("{}|   o    o   |", pad),
-            format!("{}|     ᴗ      |", pad),
-            format!("{} \\_________/", pad),
+            format!("{}  /\\    /\\      .--------.", pad),
+            format!("{} /  \\__/  \\     | LAPTOP |", pad),
+            format!("{}|   o    o   |     '--------'", pad),
+            format!("{}|     ᴗ      |        ||", pad),
+            format!("{} \\_________/        ||", pad),
         ]
     };
     let scene_text = Text::from(
@@ -301,8 +301,12 @@ fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
                 .chain(std::iter::once(Line::from("")))
         }).collect()
     };
-    let chat = Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false })
-        .block(Block::default().borders(Borders::ALL).title(" conversation "));
+    let visible_height = cols[0].height.saturating_sub(2) as usize;
+    let scroll = lines.len().saturating_sub(visible_height) as u16;
+    let chat = Paragraph::new(Text::from(lines))
+        .wrap(Wrap { trim: false })
+        .scroll((scroll, 0))
+        .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" conversation "));
     frame.render_widget(chat, cols[0]);
     let stats = vec![
         Line::from(Span::styled("TOKENS", Style::default().fg(Color::DarkGray))),
