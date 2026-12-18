@@ -29,6 +29,9 @@ pub fn render(area: Rect, buf: &mut Buffer, working: bool, tick: usize) {
         for x in 0..width {
             let top = sprite.get(y).and_then(|row| row.chars().nth(x)).and_then(pixel_color);
             let bottom = sprite.get(y + 1).and_then(|row| row.chars().nth(x)).and_then(pixel_color);
+            let terminal_y = y0 + (y / 2) as u16;
+            if terminal_y >= area.bottom() { continue; }
+            if x0 + x as u16 >= area.right() { continue; }
             if top.is_none() && bottom.is_none() { continue; }
             let fg = top.unwrap_or(Color::Reset);
             let bg = bottom.unwrap_or(Color::Reset);
