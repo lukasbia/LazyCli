@@ -679,7 +679,12 @@ fn run(app: &mut App) -> io::Result<()> {
                         app.should_quit = true;
                     } else if app.provider_key_modal {
                         match key.code {
-                            KeyCode::Esc => { app.provider_key_modal = false; app.provider_picker = true; app.provider_key_input.clear(); }
+                            KeyCode::Esc => {
+                                app.provider_key_modal = false;
+                                app.provider_picker = false;
+                                app.provider_key_input.clear();
+                                app.status = "Provider setup cancelled".into();
+                            }
                             KeyCode::Enter => app.save_provider_key(),
                             KeyCode::Backspace => { app.provider_key_input.pop(); }
                             KeyCode::Char(c) => app.provider_key_input.push(c),
@@ -714,6 +719,7 @@ fn run(app: &mut App) -> io::Result<()> {
                     } else {
                         match key.code {
                             KeyCode::Enter => app.submit(),
+                            KeyCode::Esc => app.input.clear(),
                             KeyCode::Backspace => { app.input.pop(); }
                             KeyCode::Char(c) => app.input.push(c),
                             _ => {}
