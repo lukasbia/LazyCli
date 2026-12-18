@@ -357,13 +357,13 @@ fn fetch_provider_models(provider: &str, base_url: &str, api_key: &str) -> Resul
 
     let (url, google_key_auth) = match provider {
         "OpenCode" => ("https://opencode.ai/inference/v1/models".to_string(), false),
-        "Google Gemini" => ("https://generativelanguage.googleapis.com/v1beta/openai/models".to_string(), false),
+        "Google Gemini" => ("https://generativelanguage.googleapis.com/v1beta/models".to_string(), true),
         _ => (format!("{}/models", base_url.trim_end_matches('/')), false),
     };
 
     let mut request = client.get(&url);
     if google_key_auth {
-        request = request.query(&[("key", api_key)]);
+        request = request.header("x-goog-api-key", api_key);
     } else {
         request = request.bearer_auth(api_key);
     }
@@ -401,7 +401,7 @@ fn parse_provider_models(provider: &str, body: &serde_json::Value) -> Result<Vec
             || pricing["completion"].as_f64().is_some_and(|v| v == 0.0);
         let free = id.ends_with(":free")
             || item["free"].as_bool() == Some(true)
-            || (provider == "OpenRouter" && prompt_free && completion_free)
+            || (prompt_free && completion_free)
             || (provider == "Together AI" && combined_model_is_free(id, name))
             || provider == "Groq";
         let combined = format!("{} {}", id, name).to_ascii_lowercase();
