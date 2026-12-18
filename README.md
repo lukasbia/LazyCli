@@ -1,17 +1,19 @@
 # Lazy CLI
 
-A Rust terminal AI client with a minimal chat interface and a small bunny workspace.
+A small, calm AI chat interface for the terminal, written in Rust.
 
 ## Interface
 
-- Header with Lazy CLI branding and bunny room
-- Indeterminate activity bar while the assistant is working
-- Conversation view with a separate usage panel
-- Token and cached-token counters when reported by the provider
-- Bottom message composer with the active provider and model shown in muted text
-- Provider setup opened with `/setup`
+- A compact header with Lazy CLI branding and a dedicated bunny room
+- An animated activity indicator that stays indeterminate unless a provider exposes real progress
+- A pixel-grid bunny rendered with terminal half-block cells
+- A fixed desk and laptop inside the bunny room
+- A conversation pane with a separate usage sidebar
+- Total token usage and cached prompt-token counts when returned by the provider
+- A bottom message composer with the active provider and model in muted text
+- A focused provider setup screen opened with `/setup`
 
-The bunny and desk are currently rendered as a terminal-character prototype. A later interface pass can replace this with a true pixel-cell sprite and more detailed idle/typing frames.
+The bunny is drawn from a reusable pixel sprite and rendered by a Ratatui widget. Its movement and typing animation are driven by the application tick rather than a collection of manually authored image frames.
 
 ## Build
 
