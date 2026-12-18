@@ -275,7 +275,7 @@ fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
     let shown = if app.setup && app.setup_field == 3 { "*".repeat(value.len()) } else { value.clone() };
     let title = if app.setup { " provider setup " } else { " message " };
     let footer = if app.setup {
-        format!("Tab: next field  Enter: save  Esc: cancel  |  Field {}/4", app.setup_field + 1)
+        format!("Tab: next field  Enter: next/save  Esc: cancel  |  Field {}/4", app.setup_field + 1)
     } else {
         format!("{}  ·  {}", app.config.provider, app.config.model)
     };
