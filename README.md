@@ -37,8 +37,8 @@ After saving a provider key, Lazy CLI loads that provider's available chat model
 The model picker labels models by likely use:
 - `Reasoning` — models whose metadata or model identifier indicates reasoning/thinking support.
 - `Coding` — models identified as code-specialized or commonly coding-capable.
-- `Text-only` — models whose catalog metadata reports text input and text output, or whose model entry does not report multimodal input.
-- `(free)` — models confirmed free by provider metadata or an explicitly free provider tier. OpenRouter free variants are detected from zero pricing or the `:free` suffix; Groq's active catalog is marked free under its free developer tier.
+- `Text-only` — models whose catalog metadata explicitly reports text input and text output. Models without modality metadata are left untagged.
+- `(free)` — models confirmed free by provider metadata or an explicitly free provider tier. OpenRouter free variants are detected from zero pricing or the `:free` suffix; Together AI free endpoints are detected by their free model name; Groq's active catalog is marked free under its free developer tier.
 
 Capability labels are discovery hints, not benchmark guarantees. A free label does not bypass rate limits, account eligibility, provider quotas, regional restrictions, or plan requirements. Providers can change model access and pricing.
 
