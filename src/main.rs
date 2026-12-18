@@ -13,7 +13,7 @@ use std::{
     path::PathBuf,
     sync::mpsc::{self, Receiver, Sender},
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -266,24 +266,27 @@ fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
         Line::from(Span::styled("CACHED CONTEXT", Style::default().fg(Color::DarkGray))),
         Line::from(Span::styled(app.cached.to_string(), Style::default().add_modifier(Modifier::BOLD))),
         Line::from(""),
-        Line::from(Span::styled(&app.status, Style::default().fg(Color::Gray))),
+        Line::from(Span::styled(app.status.as_str(), Style::default().fg(Color::Gray))),
     ];
     frame.render_widget(Paragraph::new(stats).block(Block::default().borders(Borders::ALL).title(" usage ")), cols[1]);
 }
 fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
-    let rows = Layout::default().direction(Direction::Vertical)
-        .constraints([Constraint::Min(2), Constraint::Length(1)]).split(area);
     let value = if app.setup { &app.setup_values[app.setup_field] } else { &app.input };
     let shown = if app.setup && app.setup_field == 3 { "*".repeat(value.len()) } else { value.clone() };
     let title = if app.setup { " provider setup " } else { " message " };
-    let input = Paragraph::new(shown).block(Block::default().borders(Borders::ALL).title(title));
-    frame.render_widget(input, rows[0]);
     let footer = if app.setup {
         format!("Tab: next field  Enter: save  Esc: cancel  |  Field {}/4", app.setup_field + 1)
     } else {
-        format!("{}  ·  {}  |  Enter: send  /help: commands", app.config.provider, app.config.model)
+        format!("{}  ·  {}", app.config.provider, app.config.model)
     };
-    frame.render_widget(Paragraph::new(footer).style(Style::default().fg(Color::DarkGray)), rows[1]);
+    let content = Text::from(vec![
+        Line::from(shown),
+        Line::from(Span::styled(footer, Style::default().fg(Color::DarkGray))),
+    ]);
+    frame.render_widget(
+        Paragraph::new(content).block(Block::default().borders(Borders::ALL).title(title)),
+        area,
+    );
 }
 fn draw_setup(frame: &mut Frame, area: Rect, app: &App) {
     let fields = ["Provider name", "API base URL", "Model", "API key"];
