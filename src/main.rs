@@ -351,17 +351,24 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
 
     let room = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(1), Constraint::Length(1), Constraint::Min(1)])
+         .constraints([Constraint::Length(1), Constraint::Length(1), Constraint::Length(1), Constraint::Min(1)])
         .split(columns[1]);
 
+    frame.render_widget(
+        Paragraph::new(format!("{} · Shift+Tab to switch", app.mode.label()))
+            .style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+        room[0],
+    );
     let progress_title = if app.busy {
         "thinking · progress not provided by model"
+    } else if app.pending_question.is_some() {
+        "waiting for your answer"
     } else {
         "all quiet · waiting for you"
     };
     frame.render_widget(
         Paragraph::new(progress_title).style(Style::default().fg(Color::DarkGray)),
-        room[0],
+        room[1],
     );
 
     let bar = if app.busy {
@@ -375,12 +382,12 @@ fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
     };
     frame.render_widget(
         Paragraph::new(bar).style(Style::default().fg(if app.busy { Color::White } else { Color::DarkGray })),
-        room[1],
+        room[2],
     );
 
     frame.render_widget(
         BunnyWidget { state: bunny_state, tick: app.tick },
-        room[2],
+        room[3],
     );
 }
 
@@ -395,13 +402,36 @@ fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
                 .chain(std::iter::once(Line::from("")))
         }).collect()
     };
-    let visible_height = cols[0].height.saturating_sub(2) as usize;
-    let scroll = lines.len().saturating_sub(visible_height) as u16;
-    let chat = Paragraph::new(Text::from(lines))
-        .wrap(Wrap { trim: false })
-        .scroll((scroll, 0))
-        .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" conversation "));
-    frame.render_widget(chat, cols[0]);
+    if let Some(question) = &app.pending_question {
+        let qrows = Layout::default().direction(Direction::Vertical)
+            .constraints([Constraint::Min(3), Constraint::Length((question.options.len() as u16 + 3).min(11))])
+            .split(cols[0]);
+        let visible_height = qrows[0].height.saturating_sub(2) as usize;
+        let scroll = lines.len().saturating_sub(visible_height) as u16;
+        let chat = Paragraph::new(Text::from(lines))
+            .wrap(Wrap { trim: false })
+            .scroll((scroll, 0))
+            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" conversation "));
+        frame.render_widget(chat, qrows[0]);
+        let mut rows = vec![Row::new(vec![Cell::from("#"), Cell::from("Answer")])];
+        for (i, option) in question.options.iter().enumerate() {
+            rows.push(Row::new(vec![Cell::from((i + 1).to_string()), Cell::from(option.as_str())]));
+        }
+        rows.push(Row::new(vec![Cell::from("—"), Cell::from("Type your own answer instead")]));
+        let table = Table::new(rows, [Constraint::Length(4), Constraint::Min(10)])
+            .header(Row::new(vec!["#", "Answer"]).style(Style::default().add_modifier(Modifier::BOLD)))
+            .block(Block::default().borders(Borders::ALL).title(format!(" question · {}", question.prompt)))
+            .column_spacing(1);
+        frame.render_widget(table, qrows[1]);
+    } else {
+        let visible_height = cols[0].height.saturating_sub(2) as usize;
+        let scroll = lines.len().saturating_sub(visible_height) as u16;
+        let chat = Paragraph::new(Text::from(lines))
+            .wrap(Wrap { trim: false })
+            .scroll((scroll, 0))
+            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" conversation "));
+        frame.render_widget(chat, cols[0]);
+    }
     let stats = vec![
         Line::from(Span::styled("TOKENS", Style::default().fg(Color::DarkGray))),
         Line::from(Span::styled(app.tokens.to_string(), Style::default().add_modifier(Modifier::BOLD))),
@@ -415,7 +445,7 @@ fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
 }
 fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
     let value = if app.setup { &app.setup_values[app.setup_field] } else { &app.input };
-    let title = if app.setup { " provider setup " } else { " message " };
+    let title = if app.setup { " provider setup " } else if app.pending_question.is_some() { " answer question " } else { " message " };
     let mut lines = Vec::new();
 
     if app.setup {
@@ -423,6 +453,14 @@ fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
         lines.push(Line::from(shown));
         lines.push(Line::from(Span::styled(
             "Tab: next field   Enter: next/save   Esc: cancel",
+            Style::default().fg(Color::DarkGray),
+        )));
+    } else if app.pending_question.is_some() {
+        lines.push(Line::from(if value.is_empty() {
+            "Enter a choice number or type a custom answer..."
+        } else { value.as_str() }));
+        lines.push(Line::from(Span::styled(
+            "Enter: send answer   Number: choose listed option",
             Style::default().fg(Color::DarkGray),
         )));
     } else {
@@ -489,6 +527,13 @@ fn run(app: &mut App) -> io::Result<()> {
                             KeyCode::Backspace => { app.setup_values[app.setup_field].pop(); }
                             KeyCode::Char(c) => app.setup_values[app.setup_field].push(c),
                             _ => {}
+                        }
+                    } else if key.code == KeyCode::BackTab
+                        || (key.code == KeyCode::Tab && key.modifiers.contains(KeyModifiers::SHIFT)) {
+                        if !app.busy && app.pending_question.is_none() {
+                            app.mode = app.mode.next();
+                            app.status = format!("{} mode", app.mode.label());
+                            app.logs.push(format!("Switched to {} mode.", app.mode.label()));
                         }
                     } else {
                         match key.code {
