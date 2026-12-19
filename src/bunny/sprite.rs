@@ -23,7 +23,7 @@ const BASE: [&str; 18] = [
 ];
 
 // Small frame variations preserve the same square silhouette during animation.
-const WALK_A: [&str; 18] = [
+const WALK_A_PIXELS: [&str; 18] = [
     ".......................",
     ".....#...........#.....",
     "....###.........###....",
@@ -43,7 +43,7 @@ const WALK_A: [&str; 18] = [
     "....###.###.###.###....",
     ".......................",
 ];
-const WALK_B: [&str; 18] = [
+const WALK_B_PIXELS: [&str; 18] = [
     ".......................",
     ".....#...........#.....",
     "....###.........###....",
@@ -72,5 +72,5 @@ pub const SIT: &[&str] = &BASE;
 pub const TYPE_A: &[&str] = &BASE;
 pub const TYPE_B: &[&str] = &BASE;
 pub const BLINK: &[&str] = &BASE;
-pub const WALK_A_FRAME: &[&str] = &WALK_A;
-pub const WALK_B_FRAME: &[&str] = &WALK_B;
+pub const WALK_A: &[&str] = &WALK_A_PIXELS;
+pub const WALK_B: &[&str] = &WALK_B_PIXELS;
