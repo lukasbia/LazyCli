@@ -94,3 +94,11 @@ Configuration is stored in the operating system's user config directory under `l
 Connect an OpenCode Console personal API key or service-account key through `/provider`. Lazy Agent requests the authenticated catalog from `https://opencode.ai/inference/v1/models` and only offers entries declaring Chat Completions support. The request endpoint is `https://opencode.ai/inference/openai/v1/chat/completions`.
 
 OpenCode free-tier chat models are restricted to OpenCode's own clients; external clients can receive HTTP 403 even when those models appear in the catalog. Use a paid model or an eligible OpenCode Go model from another client. A key may need Models: Read permission for discovery.
+
+## Conversation archive
+
+LazyAgent stores conversations independently of project folders and the editable system prompt. The archive is created in the user's local data directory:
+
+`lazyagent conversation/conversation pack/<conversation-name>/conversation.md`
+
+Each conversation has its own folder and Markdown transcript. User messages and LazyAgent responses are stored as separate Markdown sections. The top-left **Chats** button opens the saved conversation list; select a conversation with the arrow keys and press Enter to reopen it. Starting a new conversation or clearing the current one preserves the previous archive.
