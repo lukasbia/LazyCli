@@ -13,6 +13,17 @@ pub(crate) fn send_chat(
         "role": "system",
         "content": system_prompt
     })];
+
+    // Refresh compact local memory before every main-agent request.
+    // It supplements, but never replaces, the user's editable system prompt.
+    if let Ok(memory) = crate::summarizer::update_memory(history) {
+        if !memory.trim().is_empty() {
+            messages.push(serde_json::json!({
+                "role": "system",
+                "content": format!("Project and work context memory (summarized locally):\n{memory}")
+            }));
+        }
+    }
     messages.extend(
         history
             .iter()
