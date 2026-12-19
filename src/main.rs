@@ -64,8 +64,20 @@ impl Default for Config {
 }
 fn config_path() -> PathBuf { storage::config_path() }
 fn load_config() -> Config {
-    fs::read_to_string(config_path()).ok()
-        .and_then(|s| toml::from_str(&s).ok()).unwrap_or_default()
+    let mut config = fs::read_to_string(config_path()).ok()
+        .and_then(|s| toml::from_str::<Config>(&s).ok()).unwrap_or_default();
+    // Import the active provider from older single-provider configuration files.
+    if !config.provider.is_empty() && !config.api_key.is_empty()
+        && !config.providers.contains_key(&config.provider)
+    {
+        config.providers.insert(config.provider.clone(), ProviderProfile {
+            base_url: config.base_url.clone(),
+            model: config.model.clone(),
+            api_key: config.api_key.clone(),
+        });
+        let _ = save_config(&config);
+    }
+    config
 }
 fn save_config(config: &Config) -> io::Result<()> {
     let path = config_path();
