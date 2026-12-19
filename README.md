@@ -64,7 +64,7 @@ cargo build --release
 Run the executable:
 
 ```sh
-./target/release/lazy
+./target/release/lazy-agent
 ```
 
 ## Configuration
