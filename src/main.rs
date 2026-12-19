@@ -160,6 +160,8 @@ pub(crate) struct App {
     pub(crate) session_selected: usize,
     pub(crate) active_session_path: Option<PathBuf>,
     pub(crate) conversation_button_rect: Rect,
+    pub(crate) conversation_rect: Rect,
+    pub(crate) conversation_scroll: Option<u16>,
     pub(crate) stats_open: bool,
     pub(crate) system_prompt_editor: bool,
     pub(crate) system_prompt_text: String,
@@ -181,7 +183,7 @@ impl App {
             tx, rx, tick: 0, should_quit: false,
             project_path: None, project_picker: false, project_input: String::new(), project_list: Vec::new(), project_selected: 0,
             session_picker: false, session_list: Vec::new(), session_selected: 0, active_session_path: None,
-            conversation_button_rect: Rect::default(),
+            conversation_button_rect: Rect::default(), conversation_rect: Rect::default(), conversation_scroll: None,
             stats_open: false, system_prompt_editor: false, system_prompt_text: String::new(), usage_stats: usage::load() }
     }
     fn submit(&mut self) {
@@ -573,11 +575,42 @@ fn run(app: &mut App) -> io::Result<()> {
                     } else {
                         match key.code {
                             KeyCode::Enter => app.submit(),
+                            KeyCode::PageUp => {
+                                let max = ui::conversation_max_scroll(&app.messages, app.busy, app.conversation_rect);
+                                let current = app.conversation_scroll.unwrap_or(max);
+                                app.conversation_scroll = Some(current.saturating_sub(app.conversation_rect.height.saturating_sub(3).max(1)));
+                            }
+                            KeyCode::PageDown => {
+                                let max = ui::conversation_max_scroll(&app.messages, app.busy, app.conversation_rect);
+                                let current = app.conversation_scroll.unwrap_or(max);
+                                let next = current.saturating_add(app.conversation_rect.height.saturating_sub(3).max(1));
+                                app.conversation_scroll = if next >= max { None } else { Some(next) };
+                            }
+                            KeyCode::Home => app.conversation_scroll = Some(0),
+                            KeyCode::End => app.conversation_scroll = None,
                             KeyCode::Esc => { if app.custom_answer_mode { app.custom_answer_mode = false; app.input.clear(); } else { app.input.clear(); } },
                             KeyCode::Backspace => { app.input.pop(); }
                             KeyCode::Char(c) => app.input.push(c),
                             _ => {}
                         }
+                    }
+                }
+                Event::Mouse(mouse) if matches!(mouse.kind, MouseEventKind::ScrollUp | MouseEventKind::ScrollDown) => {
+                    let in_conversation = mouse.column >= app.conversation_rect.x
+                        && mouse.column < app.conversation_rect.right()
+                        && mouse.row >= app.conversation_rect.y
+                        && mouse.row < app.conversation_rect.bottom();
+                    if in_conversation && !app.setup && !app.provider_picker && !app.provider_key_modal
+                        && !app.model_picker && !app.session_picker && !app.project_picker
+                        && !app.stats_open && !app.system_prompt_editor {
+                        let max = ui::conversation_max_scroll(&app.messages, app.busy, app.conversation_rect);
+                        let current = app.conversation_scroll.unwrap_or(max);
+                        let next = match mouse.kind {
+                            MouseEventKind::ScrollUp => current.saturating_sub(3),
+                            MouseEventKind::ScrollDown => current.saturating_add(3),
+                            _ => current,
+                        };
+                        app.conversation_scroll = if next >= max { None } else { Some(next) };
                     }
                 }
                 Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
