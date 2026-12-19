@@ -20,6 +20,7 @@ mod ui;
 mod commands;
 mod sessions;
 mod usage;
+mod storage;
 use providers::{fetch_provider_models, parse_provider_models, parse_opencode_models, perplexity_models, gemini_free_model};
 use chat::send_chat;
 use ui::{draw, semantic_color, conversation_lines};
@@ -50,10 +51,7 @@ impl Default for Config {
         }
     }
 }
-fn config_path() -> PathBuf {
-    dirs::config_dir().unwrap_or_else(|| PathBuf::from("."))
-        .join("lazy-cli").join("config.toml")
-}
+fn config_path() -> PathBuf { storage::config_path() }
 fn load_config() -> Config {
     fs::read_to_string(config_path()).ok()
         .and_then(|s| toml::from_str(&s).ok()).unwrap_or_default()
@@ -476,6 +474,7 @@ impl App {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    storage::initialize()?;
     if let Err(error) = summarizer::initialize() {
         eprintln!("LazyAgent: summarizer setup unavailable: {error}");
         eprintln!("LazyAgent will continue without local memory until the model can be installed.");
