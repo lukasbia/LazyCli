@@ -100,6 +100,14 @@ pub(crate) const PROVIDERS: &[ProviderPreset] = &[
     ProviderPreset { name: "xAI", base_url: "https://api.x.ai/v1", model: "grok-3-mini" },
     ProviderPreset { name: "Together AI", base_url: "https://api.together.ai/v1", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo" },
     ProviderPreset { name: "Perplexity", base_url: "https://api.perplexity.ai", model: "sonar-pro" },
+    ProviderPreset { name: "Cerebras", base_url: "https://api.cerebras.ai/v1", model: "llama-3.3-70b" },
+    ProviderPreset { name: "Fireworks AI", base_url: "https://api.fireworks.ai/inference/v1", model: "accounts/fireworks/models/llama-v3p3-70b-instruct" },
+    ProviderPreset { name: "SambaNova", base_url: "https://api.sambanova.ai/v1", model: "Meta-Llama-3.3-70B-Instruct" },
+    ProviderPreset { name: "NVIDIA NIM", base_url: "https://integrate.api.nvidia.com/v1", model: "meta/llama-3.3-70b-instruct" },
+    ProviderPreset { name: "DeepInfra", base_url: "https://api.deepinfra.com/v1/openai", model: "meta-llama/Meta-Llama-3.3-70B-Instruct" },
+    ProviderPreset { name: "SiliconFlow", base_url: "https://api.siliconflow.com/v1", model: "deepseek-ai/DeepSeek-V3.2" },
+    ProviderPreset { name: "Novita AI", base_url: "https://api.novita.ai/v3/openai", model: "meta-llama/llama-3.3-70b-instruct" },
+    ProviderPreset { name: "Hyperbolic", base_url: "https://api.hyperbolic.xyz/v1", model: "meta-llama/Llama-3.3-70B-Instruct" },
 ];
 pub(crate) fn centered_rect(percent_x: u16, percent_y: u16, area: Rect) -> Rect {
     let vertical = Layout::default().direction(Direction::Vertical)
