@@ -20,6 +20,7 @@ Type `/` in the message composer to display the command menu. Select a command b
 Run `/provider` to open the provider picker. Choose a provider with the arrow keys and `Enter`, or click it with the mouse. Enter the API key in the next dialog and press `Enter` to save and activate it. API key input is masked. Press `Esc` to close the dialog.
 
 Configured provider presets:
+- Anthropic Claude (native Messages API)
 - OpenAI
 - OpenCode
 - OpenRouter
@@ -49,7 +50,7 @@ The model picker labels models by likely use:
 
 Capability labels are discovery hints, not benchmark guarantees. A free label does not bypass rate limits, account eligibility, provider quotas, regional restrictions, or plan requirements. Providers can change model access and pricing.
 
-All listed providers use the shared OpenAI-compatible Chat Completions request path. Function calling depends on the selected provider and model supporting the OpenAI-compatible tools format. Models that reject tool parameters may reject requests until a compatible model is selected.
+Most listed providers use the OpenAI-compatible Chat Completions API. Anthropic Claude uses its native Messages API, `x-api-key` authentication, Anthropic model discovery, and Anthropic tool-use format. The `finalize_work` tool is translated to each supported API format. Function calling depends on the selected model/provider supporting tools.
 
 ## Agent completion tool
 
