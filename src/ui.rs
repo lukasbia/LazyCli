@@ -13,7 +13,8 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     if app.setup { draw_setup(frame, rows[1], app); }
     else { draw_conversation(frame, rows[1], app); }
     draw_input(frame, rows[2], app);
-    if app.stats_open { draw_stats(frame, app); }
+    if app.system_prompt_editor { draw_system_prompt_editor(frame, app); }
+    else if app.stats_open { draw_stats(frame, app); }
     else if app.project_picker { draw_project_picker(frame, app); }
     else if app.session_picker { draw_session_picker(frame, app); }
     else if app.model_picker { draw_model_picker(frame, app); }
@@ -216,7 +217,7 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
     frame.render_widget(Paragraph::new(stats).block(Block::default().borders(Borders::ALL).title(" usage ")), cols[1]);
 }
 pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
-    let commands = [("/project", "Open or create a project folder"), ("/pastsession", "Browse saved conversations"), ("/newsession", "Save this conversation and start another"), ("/stat", "Show yearly AI token usage"), ("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/system", "Show active mode prompt file status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy CLI")];
+    let commands = [("/project", "Open or create a project folder"), ("/pastsession", "Browse saved conversations"), ("/newsession", "Save this conversation and start another"), ("/stat", "Show yearly AI token usage"), ("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/systempromt", "Edit the main system prompt") ,("/system", "Show the main system prompt status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy CLI")];
     let query = app.input.to_lowercase();
     let matches: Vec<_> = commands.iter().filter(|(command, _)| command.starts_with(&query)).collect();
     if matches.is_empty() { return; }
@@ -230,6 +231,24 @@ pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
         .block(Block::default().borders(Borders::ALL).title(" commands ").border_style(Style::default().fg(Color::DarkGray)))
         .column_spacing(2);
     frame.render_widget(table, area);
+}
+
+pub(crate) fn draw_system_prompt_editor(frame: &mut Frame, app: &App) {
+    let area = centered_rect(88, 86, frame.area());
+    frame.render_widget(Clear, area);
+    let block = Block::default().borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::White))
+        .title(" systemprompt.md · edit system prompt ");
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let text = Paragraph::new(app.system_prompt_text.as_str())
+        .style(Style::default().fg(Color::Gray))
+        .wrap(Wrap { trim: false })
+        .scroll((0, 0));
+    frame.render_widget(text, Rect { x: inner.x, y: inner.y, width: inner.width, height: inner.height.saturating_sub(1) });
+    let footer = "Ctrl+S: save   Esc: cancel   Enter: new line";
+    frame.render_widget(Paragraph::new(footer).style(Style::default().fg(Color::DarkGray)),
+        Rect { x: inner.x, y: inner.bottom().saturating_sub(1), width: inner.width, height: 1 });
 }
 
 pub(crate) fn draw_model_picker(frame: &mut Frame, app: &mut App) {
