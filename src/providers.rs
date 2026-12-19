@@ -6,6 +6,21 @@ pub(crate) fn fetch_provider_models(provider: &str, base_url: &str, api_key: &st
         .timeout(Duration::from_secs(30))
         .build().map_err(|e| e.to_string())?;
 
+    if provider == "Anthropic" {
+        let response = client.get(format!("{}/models", base_url.trim_end_matches('/')))
+            .header("x-api-key", api_key).header("anthropic-version", "2023-06-01")
+            .send().map_err(|e| format!("Anthropic model-list request failed: {e}"))?;
+        let status = response.status();
+        let body: serde_json::Value = response.json().map_err(|e| format!("Invalid Anthropic model-list response ({status}): {e}"))?;
+        if !status.is_success() { return Err(body["error"]["message"].as_str().unwrap_or("Anthropic model-list request failed").to_string()); }
+        let data = body["data"].as_array().ok_or("Anthropic model list did not contain a data array")?;
+        let mut models = data.iter().filter_map(|item| {
+            let id = item["id"].as_str()?;
+            Some(ModelInfo { id: id.to_string(), name: item["display_name"].as_str().unwrap_or(id).to_string(), reasoning: id.contains("opus") || id.contains("sonnet"), coding: true, text_only: true, free: false })
+        }).collect::<Vec<_>>();
+        models.sort_by(|a,b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        return Ok(models);
+    }
     if provider == "Perplexity" {
         return Ok(perplexity_models());
     }
