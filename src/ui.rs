@@ -447,7 +447,7 @@ pub(crate) fn draw_stats(frame: &mut Frame, app: &App) {
                 (((*tokens as f64 / max_tokens as f64) * 8.0).ceil() as usize).clamp(1, 8)
             };
             let active = row >= 8usize.saturating_sub(level) && level > 0;
-            let color = if !active { Color::Green }
+            let color = if !active { Color::DarkGray }
                 else if level <= 2 { Color::Rgb(130, 190, 150) }
                 else if level <= 4 { Color::Rgb(80, 170, 110) }
                 else if level <= 6 { Color::Rgb(45, 145, 85) }
@@ -466,7 +466,7 @@ pub(crate) fn draw_stats(frame: &mut Frame, app: &App) {
         Style::default().fg(Color::DarkGray),
     )));
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled("Green = no recorded usage   White = recorded usage   Esc = close", Style::default().fg(Color::DarkGray))));
+    lines.push(Line::from(Span::styled("Grey = no recorded usage   White = recorded usage   Esc = close", Style::default().fg(Color::DarkGray))));
     frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
 }
 
