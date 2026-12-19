@@ -57,7 +57,7 @@ pub(crate) fn initialize() -> Result<(), String> {
     let target = model_path();
     if target.exists() {
         if sha256_file(&target).is_ok_and(|hash| hash == MODEL_SHA256) {
-            return Ok(());
+            return ensure_backend_loaded();
         }
         fs::remove_file(&target)
             .map_err(|e| format!("Cannot replace invalid summarizer model: {e}"))?;
@@ -88,6 +88,19 @@ pub(crate) fn initialize() -> Result<(), String> {
     fs::rename(&partial, &target)
         .map_err(|e| format!("Cannot install summarizer model: {e}"))?;
     eprintln!("LazyAgent: summarizer model installed.");
+    ensure_backend_loaded()
+}
+
+/// Verify the llama.cpp backend bundled into this LazyAgent build and load
+/// the local model before the interactive application starts.
+fn ensure_backend_loaded() -> Result<(), String> {
+    let lock = MODEL.get_or_init(|| Mutex::new(None));
+    let mut guard = lock.lock().map_err(|_| "llama.cpp backend lock was poisoned".to_string())?;
+    if guard.is_none() {
+        let model = LlamaModel::load_from_file(&model_path(), LlamaParams::default())
+            .map_err(|e| format!("llama.cpp backend/model initialization failed: {e:?}"))?;
+        *guard = Some(model);
+    }
     Ok(())
 }
 
