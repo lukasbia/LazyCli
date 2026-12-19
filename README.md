@@ -1,4 +1,4 @@
-# Lazy CLI
+# Lazy Agent
 
 A small AI client for the terminal, written in Rust.
 
@@ -32,7 +32,7 @@ Configured provider presets:
 - Together AI
 - Perplexity
 
-After saving a provider key, Lazy CLI loads that provider's available chat models and opens the model picker. Use `/models` at any time to refresh the catalog or switch models. Catalogs use each provider's model-list API where available; Perplexity currently uses its documented Sonar chat-model catalog.
+After saving a provider key, Lazy Agent loads that provider's available chat models and opens the model picker. Use `/models` at any time to refresh the catalog or switch models. Catalogs use each provider's model-list API where available; Perplexity currently uses its documented Sonar chat-model catalog.
 
 The model picker labels models by likely use:
 - `Reasoning` — models whose metadata or model identifier indicates reasoning/thinking support.
@@ -42,7 +42,7 @@ The model picker labels models by likely use:
 
 Capability labels are discovery hints, not benchmark guarantees. A free label does not bypass rate limits, account eligibility, provider quotas, regional restrictions, or plan requirements. Providers can change model access and pricing.
 
-All listed providers use the shared OpenAI-compatible Chat Completions request path. If a model rejects function/tool parameters, Lazy CLI retries without the optional question tool so ordinary text chat can still work. Models that require a different API protocol are not shown as compatible chat models.
+All listed providers use the shared OpenAI-compatible Chat Completions request path. If a model rejects function/tool parameters, Lazy Agent retries without the optional question tool so ordinary text chat can still work. Models that require a different API protocol are not shown as compatible chat models.
 
 ## Commands
 
@@ -74,6 +74,6 @@ Configuration is stored in the operating system's user config directory under `l
 
 ### OpenCode
 
-Connect an OpenCode Console personal API key or service-account key through `/provider`. Lazy CLI requests the authenticated catalog from `https://opencode.ai/inference/v1/models` and only offers entries declaring Chat Completions support. The request endpoint is `https://opencode.ai/inference/openai/v1/chat/completions`.
+Connect an OpenCode Console personal API key or service-account key through `/provider`. Lazy Agent requests the authenticated catalog from `https://opencode.ai/inference/v1/models` and only offers entries declaring Chat Completions support. The request endpoint is `https://opencode.ai/inference/openai/v1/chat/completions`.
 
 OpenCode free-tier chat models are restricted to OpenCode's own clients; external clients can receive HTTP 403 even when those models appear in the catalog. Use a paid model or an eligible OpenCode Go model from another client. A key may need Models: Read permission for discovery.
