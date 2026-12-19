@@ -2,6 +2,10 @@
 
 A small AI client for the terminal, written in Rust.
 
+## Terminal control
+
+Press `Esc` twice while no dialog or picker is open to exit LazyAgent and return to your normal terminal. Run `lazycli` to launch the interface again (the release build includes a `lazycli` executable alongside `lazy-agent`).
+
 ## Interface
 
 - Minimal terminal layout with a pixel-grid bunny companion
