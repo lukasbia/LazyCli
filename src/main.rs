@@ -223,7 +223,7 @@ impl App {
         }
         if self.config.model.is_empty() {
             self.messages.push(Message { role: "assistant".into(), content:
-                "Select a model first. Run /models.".into() });
+                "Select a model first. Run /model.".into() });
             self.fetch_provider_models();
             return;
         }
@@ -336,7 +336,7 @@ impl App {
                             self.model_picker = true;
                             self.status = format!("{} {} models available", self.models.len(), self.config.provider);
                         }
-                        Err(error) => { self.status = format!("Could not load OpenCode models: {error}"); self.logs.push(format!("{} model discovery failed.", self.config.provider)); }
+                        Err(error) => { self.status = format!("Could not load {} models: {error}", self.config.provider); self.logs.push(format!("{} model discovery failed.", self.config.provider)); }
                     }
                 }
                 Reply::Finished(result) => {
