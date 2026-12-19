@@ -18,6 +18,7 @@ mod chat;
 mod ui;
 mod commands;
 mod sessions;
+mod usage;
 use providers::{fetch_provider_models, parse_provider_models, parse_opencode_models, perplexity_models, gemini_free_model};
 use chat::send_chat;
 use ui::{draw, semantic_color, conversation_lines};
@@ -151,6 +152,8 @@ pub(crate) struct App {
     pub(crate) session_picker: bool,
     pub(crate) session_list: Vec<sessions::SessionEntry>,
     pub(crate) session_selected: usize,
+    pub(crate) stats_open: bool,
+    pub(crate) usage_stats: usage::UsageStats,
 }
 impl App {
     fn new() -> Self {
@@ -167,7 +170,8 @@ impl App {
             status: "Ready".into(), tokens: 0, cached: 0,
             tx, rx, tick: 0, should_quit: false,
             project_path: None, project_picker: false, project_input: String::new(), project_list: Vec::new(), project_selected: 0,
-            session_picker: false, session_list: Vec::new(), session_selected: 0 }
+            session_picker: false, session_list: Vec::new(), session_selected: 0,
+            stats_open: false, usage_stats: usage::load() }
     }
     fn submit(&mut self) {
         let text = self.input.trim().to_string();
@@ -322,6 +326,10 @@ impl App {
                     match result {
                         Ok((answer, tokens, cached)) => {
                             self.tokens += tokens;
+                            match usage::record(tokens) {
+                                Ok(stats) => self.usage_stats = stats,
+                                Err(error) => self.logs.push(format!("Could not save token usage: {error}")),
+                            }
                             self.cached += cached;
                             self.messages.push(Message { role: "assistant".into(), content: answer });
                             self.persist_current_session();
@@ -338,6 +346,11 @@ impl App {
                 }
             }
         }
+    }
+
+    pub(crate) fn open_stats(&mut self) {
+        self.usage_stats = usage::load();
+        self.stats_open = true;
     }
 
     pub(crate) fn open_project_picker(&mut self) {
