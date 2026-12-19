@@ -2,6 +2,43 @@ use crate::{system_prompt, Config, Reply};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
+const FINALIZE_WORK_TOOL: serde_json::Value = serde_json::json!({
+    "type": "function",
+    "function": {
+        "name": "finalize_work",
+        "description": "Finish the current task and return the final user-facing report. Call this only when the requested work is complete or you must stop because it cannot be completed. Do not call it just to pause for a normal clarification question.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "summary": {
+                    "type": "string",
+                    "description": "Concise summary of what was completed or why work stopped."
+                },
+                "files_changed": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Repository files created, modified, or deleted. Use an empty array if none."
+                },
+                "tests": {
+                    "type": "string",
+                    "description": "Tests actually run and their exact result, or explicitly say not run."
+                },
+                "build": {
+                    "type": "string",
+                    "description": "Compilation/build actually performed and its exact result, or explicitly say not run."
+                },
+                "remaining_work": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Important unfinished items or blockers. Use an empty array if none."
+                }
+            },
+            "required": ["summary", "files_changed", "tests", "build", "remaining_work"],
+            "additionalProperties": false
+        }
+    }
+});
+
 pub(crate) fn send_chat(
     config: &Config,
     history: &[(String, String)],
@@ -14,8 +51,6 @@ pub(crate) fn send_chat(
         "content": system_prompt
     })];
 
-    // Refresh compact local memory before every main-agent request.
-    // It supplements, but never replaces, the user's editable system prompt.
     if let Ok(memory) = crate::summarizer::load_memory() {
         if !memory.trim().is_empty() {
             messages.push(serde_json::json!({
@@ -41,6 +76,8 @@ pub(crate) fn send_chat(
         let request_body = serde_json::json!({
             "model": config.model,
             "messages": messages,
+            "tools": [FINALIZE_WORK_TOOL],
+            "tool_choice": "auto",
             "stream": false
         });
         let response = client
@@ -64,9 +101,24 @@ pub(crate) fn send_chat(
         cached_tokens += body["usage"]["prompt_tokens_details"]["cached_tokens"]
             .as_u64()
             .unwrap_or(0);
-        let answer = body["choices"][0]["message"]["content"]
+
+        let assistant_message = &body["choices"][0]["message"];
+        if let Some(tool_call) = assistant_message["tool_calls"]
+            .as_array()
+            .and_then(|calls| calls.iter().find(|call| {
+                call["function"]["name"].as_str() == Some("finalize_work")
+            }))
+        {
+            let report = parse_finalize_work(&tool_call["function"]["arguments"])?;
+            let mut completed_history = history.to_vec();
+            completed_history.push(("assistant".to_string(), report.clone()));
+            let _ = crate::summarizer::update_memory(&completed_history);
+            return Ok((report, total_tokens, cached_tokens));
+        }
+
+        let answer = assistant_message["content"]
             .as_str()
-            .ok_or("Provider response did not contain message content")?
+            .unwrap_or_default()
             .to_string();
 
         if let Some((before, prompt, options, after)) = parse_question_marker(&answer) {
@@ -94,20 +146,54 @@ pub(crate) fn send_chat(
             continue;
         }
 
-        // Summarize after the main AI has finished so the new work is included.
-        let mut completed_history = history.to_vec();
-        completed_history.push(("assistant".to_string(), answer.clone()));
-        let _ = crate::summarizer::update_memory(&completed_history);
-
-        // Save a summary after the main AI completes so its latest work is included.
-        let mut completed_history = history.to_vec();
-        completed_history.push(("assistant".to_string(), answer.clone()));
-        let _ = crate::summarizer::update_memory(&completed_history);
-
-        return Ok((answer, total_tokens, cached_tokens));
+        // Older or non-tool-capable providers may return a normal assistant message.
+        if !answer.trim().is_empty() {
+            let mut completed_history = history.to_vec();
+            completed_history.push(("assistant".to_string(), answer.clone()));
+            let _ = crate::summarizer::update_memory(&completed_history);
+            return Ok((answer, total_tokens, cached_tokens));
+        }
+        return Err("Provider returned neither a message nor a finalize_work tool call.".into());
     }
 
     Err("Agent reached the question limit for one request.".into())
+}
+
+fn parse_finalize_work(arguments: &serde_json::Value) -> Result<String, String> {
+    let parsed: serde_json::Value = if let Some(raw) = arguments.as_str() {
+        serde_json::from_str(raw).map_err(|error| format!("Invalid finalize_work arguments: {error}"))?
+    } else {
+        arguments.clone()
+    };
+    let summary = parsed["summary"].as_str().unwrap_or("Work finished.");
+    let files = string_array(&parsed["files_changed"]);
+    let tests = parsed["tests"].as_str().unwrap_or("Not run.");
+    let build = parsed["build"].as_str().unwrap_or("Not run.");
+    let remaining = string_array(&parsed["remaining_work"]);
+
+    let mut report = format!("## Work completed\n\n{summary}\n\n## Files changed\n");
+    if files.is_empty() {
+        report.push_str("- None reported\n");
+    } else {
+        for file in files {
+            report.push_str(&format!("- {file}\n"));
+        }
+    }
+    report.push_str(&format!("\n## Tests\n{tests}\n\n## Build\n{build}\n\n## Remaining work\n"));
+    if remaining.is_empty() {
+        report.push_str("- None reported\n");
+    } else {
+        for item in remaining {
+            report.push_str(&format!("- {item}\n"));
+        }
+    }
+    Ok(report)
+}
+
+fn string_array(value: &serde_json::Value) -> Vec<String> {
+    value.as_array()
+        .map(|items| items.iter().filter_map(|item| item.as_str().map(str::to_owned)).collect())
+        .unwrap_or_default()
 }
 
 /// Parse the special assistant-response marker:
@@ -121,41 +207,52 @@ fn parse_question_marker(text: &str) -> Option<(String, String, Vec<String>, Str
         return None;
     }
     let prompt = fields.next()?.to_string();
-    let options: Vec<String> = fields
-        .map(str::to_string)
-        .filter(|option| !option.is_empty())
-        .collect();
+    let options: Vec<String> = fields.map(str::to_string).filter(|option| !option.is_empty()).collect();
     if prompt.is_empty() || options.is_empty() {
         return None;
     }
-    Some((
-        text[..start].to_string(),
-        prompt,
-        options,
-        text[end + 1..].to_string(),
-    ))
+    Some((text[..start].to_string(), prompt, options, text[end + 1..].to_string()))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::parse_question_marker;
+    use super::{parse_finalize_work, parse_question_marker};
+
+    #[test]
+    fn finalize_work_formats_a_complete_report() {
+        let args = serde_json::json!({
+            "summary": "Implemented the feature.",
+            "files_changed": ["src/chat.rs", "systemprompt.md"],
+            "tests": "cargo test passed.",
+            "build": "cargo build passed.",
+            "remaining_work": []
+        });
+        let report = parse_finalize_work(&args).unwrap();
+        assert!(report.contains("Implemented the feature."));
+        assert!(report.contains("- src/chat.rs"));
+        assert!(report.contains("cargo test passed."));
+        assert!(report.contains("- None reported"));
+    }
+
+    #[test]
+    fn finalize_work_accepts_json_encoded_arguments() {
+        let args = serde_json::Value::String(
+            r#"{"summary":"Done","files_changed":[],"tests":"Not run","build":"Not run","remaining_work":["CI pending"]}"#.into()
+        );
+        let report = parse_finalize_work(&args).unwrap();
+        assert!(report.contains("CI pending"));
+    }
 
     #[test]
     fn parses_question_marker_and_options() {
-        let parsed = parse_question_marker(
-            "(question; Which target?; Desktop; Mobile; Web)",
-        )
-        .unwrap();
+        let parsed = parse_question_marker("(question; Which target?; Desktop; Mobile; Web)").unwrap();
         assert_eq!(parsed.1, "Which target?");
         assert_eq!(parsed.2, vec!["Desktop", "Mobile", "Web"]);
     }
 
     #[test]
     fn preserves_text_around_question_marker() {
-        let parsed = parse_question_marker(
-            "Before. (question; Choose one?; A; B) After.",
-        )
-        .unwrap();
+        let parsed = parse_question_marker("Before. (question; Choose one?; A; B) After.").unwrap();
         assert_eq!(parsed.0, "Before. ");
         assert_eq!(parsed.3, " After.");
     }
