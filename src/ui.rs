@@ -447,11 +447,7 @@ pub(crate) fn draw_stats(frame: &mut Frame, app: &App) {
                 (((*tokens as f64 / max_tokens as f64) * 8.0).ceil() as usize).clamp(1, 8)
             };
             let active = row >= 8usize.saturating_sub(level) && level > 0;
-            let color = if !active { Color::DarkGray }
-                else if level <= 2 { Color::Rgb(130, 190, 150) }
-                else if level <= 4 { Color::Rgb(80, 170, 110) }
-                else if level <= 6 { Color::Rgb(45, 145, 85) }
-                else { Color::Green };
+            let color = if active { Color::White } else { Color::DarkGray };
             spans.push(Span::styled("#   ", Style::default().fg(color)));
         }
         lines.push(Line::from(spans));
