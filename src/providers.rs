@@ -116,6 +116,8 @@ pub(crate) fn parse_provider_models(provider: &str, body: &serde_json::Value) ->
         .or_else(|| body["models"].as_array())
         .ok_or_else(|| format!("{provider} model list did not contain a data/models array"))?;
     let mut models = Vec::new();
+    // Keep every compatible chat model regardless of price. The free flag is
+    // only a display annotation; it must never decide whether a model is listed.
     for item in data {
         let raw_id = item["id"].as_str()
             .or_else(|| item["name"].as_str());
@@ -135,8 +137,7 @@ pub(crate) fn parse_provider_models(provider: &str, body: &serde_json::Value) ->
             || item["free"].as_bool() == Some(true)
             || (prompt_free && completion_free)
             || (provider == "Together AI" && combined_model_is_free(id, name))
-            || (provider == "Google Gemini" && gemini_free_model(id))
-            || provider == "Groq";
+            || (provider == "Google Gemini" && gemini_free_model(id));
         let combined = format!("{} {}", id, name).to_ascii_lowercase();
         let reasoning = item["reasoning"].as_bool() == Some(true)
             || item["supported_parameters"].as_array().is_some_and(|values| values.iter().any(|v| v.as_str() == Some("reasoning")))
