@@ -17,6 +17,7 @@ mod providers;
 mod chat;
 mod ui;
 mod commands;
+mod sessions;
 use providers::{fetch_provider_models, parse_provider_models, parse_opencode_models, perplexity_models, gemini_free_model};
 use chat::send_chat;
 use ui::{draw, semantic_color, conversation_lines};
@@ -48,17 +49,17 @@ impl Default for Config {
     }
 }
 fn config_path() -> PathBuf {
-    pub(crate) dirs::config_dir().unwrap_or_else(|| PathBuf::from("."))
+    dirs::config_dir().unwrap_or_else(|| PathBuf::from("."))
         .join("lazy-cli").join("config.toml")
 }
 fn load_config() -> Config {
-    pub(crate) fs::read_to_string(config_path()).ok()
+    fs::read_to_string(config_path()).ok()
         .and_then(|s| toml::from_str(&s).ok()).unwrap_or_default()
 }
 fn save_config(config: &Config) -> io::Result<()> {
     let path = config_path();
     if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
-    pub(crate) fs::write(&path, toml::to_string_pretty(config).unwrap_or_default())?;
+    fs::write(&path, toml::to_string_pretty(config).unwrap_or_default())?;
     #[cfg(unix)] {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
@@ -66,8 +67,8 @@ fn save_config(config: &Config) -> io::Result<()> {
     Ok(())
 }
 
-#[derive(Clone)]
-pub(crate) struct Message { role: String, content: String }
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct Message { pub(crate) role: String, pub(crate) content: String }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ModelInfo {
@@ -142,6 +143,14 @@ pub(crate) struct App {
     pub(crate) rx: Receiver<Reply>,
     pub(crate) tick: usize,
     pub(crate) should_quit: bool,
+    pub(crate) project_path: Option<PathBuf>,
+    pub(crate) project_picker: bool,
+    pub(crate) project_input: String,
+    pub(crate) project_list: Vec<PathBuf>,
+    pub(crate) project_selected: usize,
+    pub(crate) session_picker: bool,
+    pub(crate) session_list: Vec<sessions::SessionEntry>,
+    pub(crate) session_selected: usize,
 }
 impl App {
     fn new() -> Self {
@@ -156,7 +165,9 @@ impl App {
             setup_values, busy: false, mode: Mode::Build, pending_question: None, question_answer_tx: None, custom_answer_mode: false,
             provider_picker: false, provider_key_modal: false, model_picker: false, models: Vec::new(), model_selected: 0, model_row_rects: Vec::new(), provider_selected: 0, provider_key_input: String::new(), provider_row_rects: Vec::new(),
             status: "Ready".into(), tokens: 0, cached: 0,
-            tx, rx, tick: 0, should_quit: false }
+            tx, rx, tick: 0, should_quit: false,
+            project_path: None, project_picker: false, project_input: String::new(), project_list: Vec::new(), project_selected: 0,
+            session_picker: false, session_list: Vec::new(), session_selected: 0 }
     }
     fn submit(&mut self) {
         let text = self.input.trim().to_string();
@@ -325,6 +336,60 @@ impl App {
             }
         }
     }
+
+    pub(crate) fn open_project_picker(&mut self) {
+        self.project_list = sessions::list_projects();
+        self.project_selected = 0;
+        self.project_input.clear();
+        self.project_picker = true;
+        self.status = "Choose a project or enter a folder path".into();
+    }
+    pub(crate) fn open_session_picker(&mut self) {
+        let Some(project) = self.project_path.clone() else {
+            self.messages.push(Message { role: "assistant".into(), content: "Open or create a project first with /project.".into() }); return;
+        };
+        self.session_list = sessions::list_sessions(&project);
+        self.session_selected = 0;
+        self.session_picker = true;
+        self.status = "Choose a saved conversation".into();
+    }
+    pub(crate) fn choose_project(&mut self) {
+        let path = if self.project_input.trim().is_empty() { self.project_list.get(self.project_selected).cloned() }
+            else { Some(PathBuf::from(self.project_input.trim())) };
+        let Some(path) = path else { self.status = "Enter a project folder path or select a project".into(); return; };
+        match sessions::create_project(&path) {
+            Ok(()) => {
+                self.project_path = Some(path.clone()); self.project_picker = false; self.project_input.clear();
+                self.messages.clear(); self.status = format!("Project opened: {}", path.display());
+                self.logs.push(format!("Project opened: {}", path.display()));
+            }
+            Err(error) => self.status = format!("Could not open project folder: {error}"),
+        }
+    }
+    pub(crate) fn load_selected_session(&mut self) {
+        let Some(entry) = self.session_list.get(self.session_selected) else { return; };
+        match sessions::load_session(&entry.path) {
+            Ok(data) => { self.messages = data.messages; self.session_picker = false; self.status = format!("Loaded conversation: {}", data.title); self.logs.push(format!("Conversation loaded: {}", data.title)); }
+            Err(error) => self.status = format!("Could not load conversation: {error}"),
+        }
+    }
+    pub(crate) fn start_new_session(&mut self) {
+        if self.busy { self.status = "Wait for the current response before starting a new session".into(); return; }
+        let Some(project) = self.project_path.clone() else {
+            self.messages.push(Message { role: "assistant".into(), content: "Open or create a project first with /project.".into() }); return;
+        };
+        if !self.messages.is_empty() {
+            let title = self.messages.iter().find(|m| m.role == "user")
+                .map(|m| m.content.chars().take(48).collect::<String>()).unwrap_or_else(|| "Conversation".into());
+            match sessions::save_session(&project, &title, &self.messages) {
+                Ok(_) => self.logs.push(format!("Saved conversation: {title}")),
+                Err(error) => { self.status = format!("Could not save current conversation: {error}"); return; }
+            }
+        }
+        self.messages.clear(); self.tokens = 0; self.cached = 0;
+        self.status = "New conversation started".into(); self.logs.push("Started a new conversation.".into());
+    }
+
     fn save_setup(&mut self) {
         self.config.provider = self.setup_values[0].trim().to_string();
         self.config.base_url = self.setup_values[1].trim().trim_end_matches('/').to_string();
@@ -441,7 +506,7 @@ fn run(app: &mut App) -> io::Result<()> {
         }
     };
     execute!(io::stdout(), DisableMouseCapture)?;
-    pub(crate) ratatui::restore();
+    ratatui::restore();
     result
 }
 
