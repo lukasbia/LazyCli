@@ -90,6 +90,7 @@ fn markdown_lines(markdown: &str) -> Vec<Line<'static>> {
     let mut styles = vec![Style::default().fg(Color::Gray)];
     let mut list_depth = 0usize;
     let mut ordered_items: Vec<Option<u64>> = Vec::new();
+    let mut in_code_block = false;
 
     let flush = |current: &mut Vec<Span<'static>>, lines: &mut Vec<Line<'static>>| {
         lines.push(Line::from(std::mem::take(current)));
@@ -104,7 +105,10 @@ fn markdown_lines(markdown: &str) -> Vec<Line<'static>> {
                     Tag::Strong => style = style.add_modifier(Modifier::BOLD),
                     Tag::Emphasis => style = style.add_modifier(Modifier::ITALIC),
                     Tag::Strikethrough => style = style.add_modifier(Modifier::CROSSED_OUT),
-                    Tag::CodeBlock(_) => style = style.fg(Color::Cyan),
+                    Tag::CodeBlock(_) => {
+                        in_code_block = true;
+                        style = style.fg(Color::Cyan);
+                    },
                     Tag::BlockQuote(_) => {
                         if current.is_empty() { current.push(Span::styled("│ ", Style::default().fg(Color::DarkGray))); }
                         style = style.fg(Color::Gray).add_modifier(Modifier::ITALIC);
@@ -127,7 +131,10 @@ fn markdown_lines(markdown: &str) -> Vec<Line<'static>> {
             Event::End(tag) => {
                 styles.pop();
                 match tag {
-                    TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::CodeBlock => flush(&mut current, &mut lines),
+                    TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::CodeBlock => {
+                        if matches!(tag, TagEnd::CodeBlock) { in_code_block = false; }
+                        flush(&mut current, &mut lines);
+                    },
                     TagEnd::Item => flush(&mut current, &mut lines),
                     TagEnd::List(_) => { list_depth = list_depth.saturating_sub(1); ordered_items.pop(); }
                     TagEnd::BlockQuote(_) => flush(&mut current, &mut lines),
@@ -139,9 +146,26 @@ fn markdown_lines(markdown: &str) -> Vec<Line<'static>> {
                 for (index, part) in text.split('\n').enumerate() {
                     if index > 0 { flush(&mut current, &mut lines); }
                     if !part.is_empty() {
-                        let semantic = semantic_color(part);
-                        let part_style = if semantic == Color::Gray { style } else { style.fg(semantic) };
-                        current.push(Span::styled(part.to_string(), part_style));
+                        let trimmed = part.trim_start();
+                        let diff_kind = if in_code_block && trimmed.starts_with('+') && !trimmed.starts_with("+++") {
+                            Some(Color::Green)
+                        } else if in_code_block && trimmed.starts_with('-') && !trimmed.starts_with("---") {
+                            Some(Color::Red)
+                        } else {
+                            None
+                        };
+                        if let Some(color) = diff_kind {
+                            let indent_len = part.len() - trimmed.len();
+                            if indent_len > 0 {
+                                current.push(Span::raw(part[..indent_len].to_string()));
+                            }
+                            current.push(Span::styled(trimmed[..1].to_string(), Style::default().fg(color).add_modifier(Modifier::BOLD)));
+                            current.push(Span::styled(trimmed[1..].to_string(), Style::default().fg(color)));
+                        } else {
+                            let semantic = semantic_color(part);
+                            let part_style = if semantic == Color::Gray { style } else { style.fg(semantic) };
+                            current.push(Span::styled(part.to_string(), part_style));
+                        }
                     }
                 }
             }
