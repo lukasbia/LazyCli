@@ -13,6 +13,7 @@ use ratatui::{
 use serde::{Deserialize, Serialize};
 mod bunny;
 mod system_prompt;
+mod summarizer;
 mod providers;
 mod chat;
 mod ui;
@@ -463,6 +464,10 @@ impl App {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if let Err(error) = summarizer::initialize() {
+        eprintln!("LazyAgent: summarizer setup unavailable: {error}");
+        eprintln!("LazyAgent will continue without local memory until the model can be installed.");
+    }
     run(&mut App::new())?;
     Ok(())
 }
