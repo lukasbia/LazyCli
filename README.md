@@ -30,6 +30,14 @@ Configured provider presets:
 - xAI
 - Together AI
 - Perplexity
+- Cerebras
+- Fireworks AI
+- SambaNova
+- NVIDIA NIM
+- DeepInfra
+- SiliconFlow
+- Novita AI
+- Hyperbolic
 
 After saving a provider key, Lazy Agent loads that provider's available chat models and opens the model picker. Use `/models` at any time to refresh the catalog or switch models. Catalogs use each provider's model-list API where available; Perplexity currently uses its documented Sonar chat-model catalog.
 
