@@ -97,7 +97,7 @@ If model installation fails, LazyAgent still starts; local memory remains unavai
 
 All user data is stored outside the installation directory in one `LazyAgent` folder. Updating or replacing the executable does not remove this folder.
 
-- `config.toml` — active provider, API key, endpoint, and selected model.
+- `config.toml` — active provider plus saved profiles for every provider configured, including each API key, endpoint, and selected model. Re-selecting a previously configured provider restores its saved profile.
 - `usage.json` — lifetime and monthly token usage.
 - `projects.json` — remembered project folders.
 - `lazyagent conversation/conversation pack/` — saved conversations and Markdown transcripts.
