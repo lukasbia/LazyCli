@@ -11,6 +11,7 @@ use ratatui::{
     Frame,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 mod bunny;
 mod system_prompt;
 mod summarizer;
@@ -35,11 +36,20 @@ use std::{
 };
 
 #[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct ProviderProfile {
+    pub(crate) base_url: String,
+    pub(crate) model: String,
+    pub(crate) api_key: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Config {
     pub(crate) provider: String,
     pub(crate) base_url: String,
     pub(crate) model: String,
     pub(crate) api_key: String,
+    #[serde(default)]
+    pub(crate) providers: BTreeMap<String, ProviderProfile>,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -48,6 +58,7 @@ impl Default for Config {
             base_url: String::new(),
             model: String::new(),
             api_key: String::new(),
+            providers: BTreeMap::new(),
         }
     }
 }
@@ -250,9 +261,25 @@ impl App {
         if index >= PROVIDERS.len() { return; }
         self.provider_selected = index;
         self.provider_picker = false;
+        let provider = PROVIDERS[index];
+        if let Some(profile) = self.config.providers.get(provider.name).cloned() {
+            self.config.provider = provider.name.to_string();
+            self.config.base_url = profile.base_url;
+            self.config.model = profile.model;
+            self.config.api_key = profile.api_key;
+            match save_config(&self.config) {
+                Ok(()) => {
+                    self.provider_key_modal = false;
+                    self.status = format!("{} provider restored", provider.name);
+                    self.fetch_provider_models();
+                }
+                Err(error) => self.status = format!("Could not restore provider: {error}"),
+            }
+            return;
+        }
         self.provider_key_modal = true;
         self.provider_key_input.clear();
-        self.status = format!("Enter your {} API key", PROVIDERS[index].name);
+        self.status = format!("Enter your {} API key", provider.name);
     }
     fn save_provider_key(&mut self) {
         let key = self.provider_key_input.trim().to_string();
@@ -265,6 +292,11 @@ impl App {
         self.config.base_url = provider.base_url.to_string();
         self.config.model.clear();
         self.config.api_key = key;
+        self.config.providers.insert(provider.name.to_string(), ProviderProfile {
+            base_url: self.config.base_url.clone(),
+            model: String::new(),
+            api_key: self.config.api_key.clone(),
+        });
         match save_config(&self.config) {
             Ok(()) => {
                 self.provider_key_modal = false;
@@ -291,6 +323,9 @@ impl App {
     fn select_model(&mut self, index: usize) {
         if let Some(model) = self.models.get(index) {
             self.config.model = model.id.clone();
+            if let Some(profile) = self.config.providers.get_mut(&self.config.provider) {
+                profile.model = self.config.model.clone();
+            }
             match save_config(&self.config) {
                 Ok(()) => { self.model_picker = false; self.status = format!("{} model selected: {}", self.config.provider, model.id); self.logs.push(format!("Model changed to {}.", model.id)); }
                 Err(error) => self.status = format!("Could not save model: {error}"),
