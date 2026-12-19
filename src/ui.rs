@@ -22,7 +22,7 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     if app.custom_answer_mode { draw_custom_answer(frame, app); }
 }
 
-pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
+pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
     // 3x5 pixel font. Each filled pixel is drawn as a literal '#'.
     let glyphs = [
         ["###", "#.#", "###", "#.#", "#.#"], // A
@@ -61,6 +61,12 @@ pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
     }).collect();
     let columns = Layout::default().direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(62), Constraint::Percentage(38)]).split(area);
+    app.conversation_button_rect = Rect { x: area.x, y: area.y, width: 11.min(area.width), height: 1.min(area.height) };
+    frame.render_widget(
+        Paragraph::new(" Chats ").style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD))
+            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray))),
+        app.conversation_button_rect,
+    );
     frame.render_widget(Paragraph::new(Text::from(logo)).alignment(Alignment::Center), columns[0]);
     let usage = vec![
         Line::from(vec![
@@ -448,13 +454,13 @@ pub(crate) fn draw_project_picker(frame: &mut Frame, app: &App) {
 pub(crate) fn draw_session_picker(frame: &mut Frame, app: &App) {
     let area = centered_rect(72, 64, frame.area());
     frame.render_widget(Clear, area);
-    let title = app.project_path.as_ref().map(|p| format!(" past conversations · {} ", p.display())).unwrap_or_else(|| " past conversations ".into());
+    let title = " conversations · local archive ".to_string();
     let block = Block::default().borders(Borders::ALL).title(title);
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let mut lines = Vec::new();
     if app.session_list.is_empty() {
-        lines.push(Line::from(Span::styled("No saved conversations in this project.", Style::default().fg(Color::DarkGray))));
+        lines.push(Line::from(Span::styled("No saved conversations yet.", Style::default().fg(Color::DarkGray))));
     } else {
         for (i, session) in app.session_list.iter().enumerate() {
             let marker = if i == app.session_selected { "›" } else { " " };
