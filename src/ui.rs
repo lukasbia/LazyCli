@@ -29,6 +29,7 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     } else if app.input.starts_with('/') && app.pending_question.is_none() {
         draw_command_menu(frame, app);
     }
+    if app.custom_answer_mode { draw_custom_answer(frame, app); }
 }
 
 pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
@@ -161,13 +162,16 @@ pub(crate) fn log_line(entry: &str) -> Line<'static> {
     Line::from(Span::styled(entry.to_string(), Style::default().fg(semantic_color(entry))))
 }
 
-pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
+pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
+    app.question_row_rects.clear();
     let cols = Layout::default().direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(78), Constraint::Percentage(22)]).split(area);
     let lines = conversation_lines(&app.messages, app.busy);
     if let Some(question) = &app.pending_question {
-        let qrows = Layout::default().direction(Direction::Vertical)
-            .constraints([Constraint::Min(3), Constraint::Length((question.options.len() as u16 + 3).min(11))])
+        let panel_height = (question.options.len() as u16 + 4).clamp(5, 13);
+        let qrows = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Min(3), Constraint::Length(panel_height)])
             .split(cols[0]);
         let visible_height = qrows[0].height.saturating_sub(2) as usize;
         let scroll = lines.len().saturating_sub(visible_height) as u16;
@@ -176,16 +180,32 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
             .scroll((scroll, 0))
             .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" conversation "));
         frame.render_widget(chat, qrows[0]);
-        let mut rows = vec![Row::new(vec![Cell::from("#"), Cell::from("Answer")])];
-        for (i, option) in question.options.iter().enumerate() {
-            rows.push(Row::new(vec![Cell::from((i + 1).to_string()), Cell::from(option.as_str())]));
+
+        let question_block = Block::default()
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::White))
+            .title(format!(" Question: {} ", question.prompt));
+        let question_inner = question_block.inner(qrows[1]);
+        frame.render_widget(question_block, qrows[1]);
+        let mut choices: Vec<Line> = question.options.iter().enumerate().map(|(index, option)| {
+            Line::from(vec![
+                Span::styled(format!("{}. ", index + 1), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+                Span::raw(option.as_str()),
+            ])
+        }).collect();
+        choices.push(Line::from(vec![
+            Span::styled(format!("{}. ", question.options.len() + 1), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+            Span::styled("Type your own answer", Style::default().fg(Color::Gray)),
+        ]));
+        for index in 0..choices.len() {
+            app.question_row_rects.push(Rect {
+                x: question_inner.x,
+                y: question_inner.y + index as u16,
+                width: question_inner.width,
+                height: 1,
+            });
         }
-        rows.push(Row::new(vec![Cell::from((question.options.len() + 1).to_string()), Cell::from("Custom answer")]));
-        let table = Table::new(rows, [Constraint::Length(4), Constraint::Min(10)])
-            .header(Row::new(vec!["#", "Answer"]).style(Style::default().add_modifier(Modifier::BOLD)))
-            .block(Block::default().borders(Borders::ALL).title(format!(" question · {}", question.prompt)))
-            .column_spacing(1);
-        frame.render_widget(table, qrows[1]);
+        frame.render_widget(Paragraph::new(Text::from(choices)).wrap(Wrap { trim: false }), question_inner);
     } else {
         let visible_height = cols[0].height.saturating_sub(2) as usize;
         let scroll = lines.len().saturating_sub(visible_height) as u16;
@@ -307,6 +327,24 @@ pub(crate) fn draw_provider_overlay(frame: &mut Frame, app: &mut App) {
         let footer_area = Rect { x: inner.x, y: inner.bottom().saturating_sub(1), width: inner.width, height: 1 };
         frame.render_widget(Paragraph::new(footer).style(Style::default().fg(Color::DarkGray)), footer_area);
     }
+}
+
+pub(crate) fn draw_custom_answer(frame: &mut Frame, app: &App) {
+    let area = centered_rect(64, 34, frame.area());
+    frame.render_widget(Clear, area);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::White))
+        .title(" Type your own answer ");
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let lines = vec![
+        Line::from(Span::styled("Your answer", Style::default().fg(Color::Gray))),
+        Line::from(if app.input.is_empty() { "Start typing below..." } else { app.input.as_str() }),
+        Line::from(""),
+        Line::from(Span::styled("Enter: submit   Esc: return to choices", Style::default().fg(Color::DarkGray))),
+    ];
+    frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
 }
 
 pub(crate) fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
