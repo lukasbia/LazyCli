@@ -131,8 +131,9 @@ fn markdown_lines(markdown: &str) -> Vec<Line<'static>> {
             Event::End(tag) => {
                 styles.pop();
                 match tag {
-                    TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::CodeBlock => {
-                        if matches!(tag, TagEnd::CodeBlock) { in_code_block = false; }
+                    TagEnd::Paragraph | TagEnd::Heading(_) => flush(&mut current, &mut lines),
+                    TagEnd::CodeBlock => {
+                        in_code_block = false;
                         flush(&mut current, &mut lines);
                     },
                     TagEnd::Item => flush(&mut current, &mut lines),
