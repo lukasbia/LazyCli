@@ -24,7 +24,7 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
 }
 
 pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
-    let outer = Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" lazy cli ");
+    let outer = Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" lazy agent ");
     let inner = outer.inner(area);
     frame.render_widget(outer, area);
     let columns = Layout::default().direction(Direction::Horizontal).constraints([Constraint::Percentage(56), Constraint::Percentage(44)]).split(inner);
@@ -41,7 +41,7 @@ pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         .wrap(Wrap { trim: true }), brand[2]);
     let room = Layout::default().direction(Direction::Vertical)
         .constraints([Constraint::Length(1), Constraint::Length(1), Constraint::Length(1), Constraint::Min(1)]).split(columns[1]);
-    frame.render_widget(Paragraph::new("Lazy CLI")
+    frame.render_widget(Paragraph::new("Lazy Agent")
         .style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD)), room[0]);
     let progress_title = if app.busy { "thinking · progress not provided by model" }
         else if app.pending_question.is_some() { "waiting for your answer" }
@@ -152,7 +152,7 @@ pub(crate) fn conversation_lines(messages: &[Message], busy: bool) -> Vec<Line<'
     let mut lines = Vec::new();
     for message in messages.iter().filter(|message| message.role == "assistant" || message.role == "user") {
         if !lines.is_empty() { lines.push(Line::from("")); }
-        let (label, color) = if message.role == "user" { ("You", Color::Cyan) } else { ("Lazy CLI", Color::White) };
+        let (label, color) = if message.role == "user" { ("You", Color::Cyan) } else { ("Lazy Agent", Color::White) };
         lines.push(Line::from(Span::styled(label, Style::default().fg(color).add_modifier(Modifier::BOLD))));
         if message.content.is_empty() {
             lines.push(Line::from(Span::styled("(empty response)", Style::default().fg(Color::DarkGray))));
@@ -217,7 +217,7 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
     frame.render_widget(Paragraph::new(stats).block(Block::default().borders(Borders::ALL).title(" usage ")), cols[1]);
 }
 pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
-    let commands = [("/project", "Open or create a project folder"), ("/pastsession", "Browse saved conversations"), ("/newsession", "Save this conversation and start another"), ("/stat", "Show yearly AI token usage"), ("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/systempromt", "Edit the main system prompt") ,("/system", "Show the main system prompt status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy CLI")];
+    let commands = [("/project", "Open or create a project folder"), ("/pastsession", "Browse saved conversations"), ("/newsession", "Save this conversation and start another"), ("/stat", "Show yearly AI token usage"), ("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/systempromt", "Edit the main system prompt") ,("/system", "Show the main system prompt status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy Agent")];
     let query = app.input.to_lowercase();
     let matches: Vec<_> = commands.iter().filter(|(command, _)| command.starts_with(&query)).collect();
     if matches.is_empty() { return; }
@@ -468,14 +468,14 @@ pub(crate) fn draw_stats(frame: &mut Frame, app: &App) {
     frame.render_widget(Clear, area);
     let block = Block::default().borders(Borders::ALL)
         .border_style(Style::default().fg(Color::DarkGray))
-        .title(" LazyCli · token statistics ");
+        .title(" LazyAgent · token statistics ");
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
     let months = crate::usage::last_twelve_months(&app.usage_stats);
     let max_tokens = months.iter().map(|(_, tokens)| *tokens).max().unwrap_or(0);
     let mut lines = vec![
-        Line::from(Span::styled("LazyCli using TUI element \"#\"", Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
+        Line::from(Span::styled("LazyAgent using TUI element \"#\"", Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
         Line::from(Span::styled("Monthly token usage · last 12 months", Style::default().fg(Color::DarkGray))),
         Line::from(""),
     ];
@@ -504,7 +504,7 @@ pub(crate) fn draw_stats(frame: &mut Frame, app: &App) {
         Span::styled(format_tokens(app.usage_stats.total_tokens), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
     ]));
     lines.push(Line::from(Span::styled(
-        "Lazy CLI has no built-in usage cap. AI providers may still enforce plan limits, quotas, rate limits, or billing.",
+        "Lazy Agent has no built-in usage cap. AI providers may still enforce plan limits, quotas, rate limits, or billing.",
         Style::default().fg(Color::DarkGray),
     )));
     lines.push(Line::from(""));
