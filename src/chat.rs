@@ -1,4 +1,5 @@
 use crate::{Config, Mode, Reply, ModelInfo};
+use crate::system_prompt;
 use std::sync::mpsc;
 use std::{sync::mpsc::Sender, time::Duration};
 
@@ -6,10 +7,7 @@ pub(crate) fn send_chat(config: &Config, history: &[(String, String)], mode: Mod
     let url = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
     let mut messages: Vec<serde_json::Value> = vec![serde_json::json!({
         "role": "system",
-        "content": match mode {
-            Mode::Plan => "You are Lazy CLI in PLAN mode. Only analyze, explain, ask clarifying questions, and produce plans. Do not implement, write, modify, or claim to execute code or files. Use the question tool when user input is needed.",
-            Mode::Build => "You are Lazy CLI in BUILD mode. Focus only on implementation: produce code, concrete edits, and build-oriented work. Do not switch into planning-only behavior. Use the question tool when required information is missing."
-        }
+        "content": system_prompt::mode_prompt(mode)
     })];
     if !project_prompt.trim().is_empty() {
         messages.push(serde_json::json!({
