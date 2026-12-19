@@ -414,7 +414,7 @@ impl App {
         match sessions::create_project(&path) {
             Ok(()) => {
                 self.project_path = Some(path.clone()); self.project_picker = false; self.project_input.clear();
-                self.messages.clear(); self.active_session_path = None; self.status = format!("Project opened: {}", path.display());
+                self.messages.clear(); self.active_session_path = None; self.conversation_scroll = None; self.status = format!("Project opened: {}", path.display());
                 self.logs.push(format!("Project opened: {}", path.display()));
             }
             Err(error) => self.status = format!("Could not open project folder: {error}"),
@@ -422,7 +422,7 @@ impl App {
     }
     pub(crate) fn load_selected_session(&mut self) {        let Some(entry) = self.session_list.get(self.session_selected) else { return; };
         match sessions::load_session(&entry.path) {
-            Ok(data) => { self.messages = data.messages; self.active_session_path = Some(entry.path.clone()); self.session_picker = false; self.status = format!("Loaded conversation: {}", data.title); self.logs.push(format!("Conversation loaded: {}", data.title)); }
+            Ok(data) => { self.messages = data.messages; self.active_session_path = Some(entry.path.clone()); self.conversation_scroll = None; self.session_picker = false; self.status = format!("Loaded conversation: {}", data.title); self.logs.push(format!("Conversation loaded: {}", data.title)); }
             Err(error) => self.status = format!("Could not load conversation: {error}"),
         }
     }
@@ -450,6 +450,7 @@ impl App {
         }
         self.messages.clear();
         self.active_session_path = None;
+        self.conversation_scroll = None;
         self.tokens = 0; self.cached = 0;
         self.status = "New conversation started".into(); self.logs.push("Started a new conversation.".into());
     }
