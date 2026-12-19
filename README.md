@@ -11,7 +11,6 @@ A small AI client for the terminal, written in Rust.
 - Conversation pane displays assistant responses
 - Usage sidebar displays token totals and cached prompt tokens when the provider returns them
 - Indeterminate activity bar; no fabricated progress percentage
-- PLAN and BUILD modes, switched with `Shift+Tab`
 - Provider and model shown in the message composer after configuration
 
 ## Providers
