@@ -42,7 +42,11 @@ The model picker labels models by likely use:
 
 Capability labels are discovery hints, not benchmark guarantees. A free label does not bypass rate limits, account eligibility, provider quotas, regional restrictions, or plan requirements. Providers can change model access and pricing.
 
-All listed providers use the shared OpenAI-compatible Chat Completions request path. If a model rejects function/tool parameters, Lazy Agent retries without the optional question tool so ordinary text chat can still work. Models that require a different API protocol are not shown as compatible chat models.
+All listed providers use the shared OpenAI-compatible Chat Completions request path. Function calling depends on the selected provider and model supporting the OpenAI-compatible tools format. Models that reject tool parameters may reject requests until a compatible model is selected.
+
+## Agent completion tool
+
+Lazy Agent exposes a `finalize_work` function tool to the configured model. The agent calls it when a task is complete or when a blocking issue requires it to stop. Lazy Agent turns the tool arguments into a final report containing the summary, changed files, test results, build result, and remaining work. The call ends that agent turn immediately; it does not run shell commands or modify files itself. The tool is sent through the provider's OpenAI-compatible function-calling interface, so the selected model/provider must support function calling.
 
 ## Commands
 
