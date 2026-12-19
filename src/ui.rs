@@ -372,89 +372,98 @@ pub(crate) fn draw_custom_answer(frame: &mut Frame, app: &App) {
 pub(crate) fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
     let value = if app.setup { &app.setup_values[app.setup_field] } else { &app.input };
     let title = if app.setup { " provider setup " } else if app.pending_question.is_some() { " answer question " } else { " message " };
-    let mut lines = Vec::new();
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::DarkGray))
+        .title(title);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
 
     if app.setup {
         let shown = if app.setup_field == 3 { "*".repeat(value.len()) } else { value.clone() };
-        lines.push(Line::from(shown));
-        lines.push(Line::from(Span::styled(
-            "Tab: next field   Enter: next/save   Esc: cancel",
-            Style::default().fg(Color::DarkGray),
-        )));
-    } else if app.pending_question.is_some() {
-        lines.push(Line::from(if value.is_empty() {
-            if app.custom_answer_mode { "Type your custom answer..." } else { "Enter a choice number, or select the custom-answer row..." }
-        } else { value.as_str() }));
-        lines.push(Line::from(Span::styled(
-            if app.custom_answer_mode { "Enter: send custom answer" } else { "Enter: select choice or custom answer" },
-            Style::default().fg(Color::DarkGray),
-        )));
-    } else {
-        if value.is_empty() {
-            lines.push(Line::from(Span::styled(
-                "Type a message...",
+        let lines = vec![
+            Line::from(shown),
+            Line::from(Span::styled(
+                "Tab: next field   Enter: next/save   Esc: cancel",
                 Style::default().fg(Color::DarkGray),
-            )));
-        } else {
-            lines.push(Line::from(value.as_str()));
-        }
-        let provider_label = if app.config.provider.is_empty() {
-            "No provider · type / to connect".to_string()
-        } else {
-            format!("{} · {}", app.config.provider, app.config.model)
-        };
-        lines.push(Line::from(Span::styled(
-            provider_label,
-            Style::default().fg(Color::DarkGray),
-        )));
-        lines.push(Line::from(vec![
-            Span::styled("TOKENS ", Style::default().fg(Color::DarkGray)),
-            Span::styled(format_tokens(app.tokens), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-            Span::raw("  "),
-            Span::styled("CONTEXT ", Style::default().fg(Color::DarkGray)),
-            Span::styled(format_tokens(app.cached), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-        ]));
-        if app.busy {
-            const FRAMES: [&str; 13] = [
-                ">>>>>>>",
-                "%>>>>>>",
-                "#%>>>>>",
-                "##%>>>>",
-                "###%>>>",
-                "####%>>",
-                "%####%>",
-                "<%####%",
-                "<<%####",
-                "<<<%###",
-                "<<<<%##",
-                "<<<<<%#",
-                "<<<<<<#",
-            ];
-            let frame_index = (app.tick / 2) % FRAMES.len();
-            let animation = FRAMES[frame_index];
-            let spans = animation.chars().map(|pixel| {
-                let (symbol, color) = match pixel {
-                    '#' => ("█", Color::Gray),
-                    '%' => ("░", Color::DarkGray),
-                    '<' => ("‹", Color::DarkGray),
-                    '>' => ("›", Color::DarkGray),
-                    _ => (" ", Color::DarkGray),
-                };
-                Span::styled(symbol, Style::default().fg(color))
-            }).collect::<Vec<_>>();
-            lines.push(Line::from(spans));
-        } else {
-            lines.push(Line::from(""));
-        }
+            )),
+        ];
+        frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+        return;
     }
 
+    if app.pending_question.is_some() {
+        let prompt = if value.is_empty() {
+            if app.custom_answer_mode { "Type your custom answer..." } else { "Enter a choice number, or select the custom-answer row..." }
+        } else { value.as_str() };
+        let hint = if app.custom_answer_mode { "Enter: send custom answer" } else { "Enter: select choice or custom answer" };
+        let lines = vec![
+            Line::from(prompt),
+            Line::from(Span::styled(hint, Style::default().fg(Color::DarkGray))),
+        ];
+        frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+        return;
+    }
+
+    // Keep the message editor on the left and move usage details into a
+    // dedicated right-hand column. Provider/model status sits at the bottom.
+    let columns = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(74), Constraint::Percentage(26)])
+        .split(inner);
+
+    let mut editor_lines = vec![
+        if value.is_empty() {
+            Line::from(Span::styled("Type a message...", Style::default().fg(Color::DarkGray)))
+        } else {
+            Line::from(value.as_str())
+        },
+        Line::from(""),
+    ];
+
+    if app.busy {
+        const FRAMES: [&str; 13] = [
+            ">>>>>>>", "%>>>>>>", "#%>>>>>", "##%>>>>", "###%>>>", "####%>>",
+            "%####%>", "<%####%", "<<%####", "<<<%###", "<<<<%##", "<<<<<%#", "<<<<<<#",
+        ];
+        let animation = FRAMES[(app.tick / 2) % FRAMES.len()];
+        let spans = animation.chars().map(|pixel| {
+            let (symbol, color) = match pixel {
+                '#' => ("█", Color::Gray),
+                '%' => ("░", Color::DarkGray),
+                '<' => ("‹", Color::DarkGray),
+                '>' => ("›", Color::DarkGray),
+                _ => (" ", Color::DarkGray),
+            };
+            Span::styled(symbol, Style::default().fg(color))
+        }).collect::<Vec<_>>();
+        editor_lines.push(Line::from(spans));
+    } else {
+        editor_lines.push(Line::from(""));
+    }
+
+    let provider_label = if app.config.provider.is_empty() {
+        "No provider · type / to connect".to_string()
+    } else {
+        format!("{} · {}", app.config.provider, app.config.model)
+    };
+    editor_lines.push(Line::from(Span::styled(provider_label, Style::default().fg(Color::DarkGray))));
     frame.render_widget(
-        Paragraph::new(Text::from(lines))
-            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(title)),
-        area,
+        Paragraph::new(Text::from(editor_lines)).wrap(Wrap { trim: false }),
+        columns[0],
+    );
+
+    let usage_lines = vec![
+        Line::from(Span::styled("tokens", Style::default().fg(Color::DarkGray))),
+        Line::from(Span::styled(format_tokens(app.tokens), Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
+        Line::from(Span::styled("context", Style::default().fg(Color::DarkGray))),
+        Line::from(Span::styled(format_tokens(app.cached), Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
+    ];
+    frame.render_widget(
+        Paragraph::new(Text::from(usage_lines)).alignment(Alignment::Right),
+        columns[1],
     );
 }
-
 pub(crate) fn draw_setup(frame: &mut Frame, area: Rect, app: &App) {
     let fields = ["Provider name", "API base URL", "Model", "API key"];
     let mut lines = vec![
