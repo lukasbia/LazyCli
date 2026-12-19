@@ -1,18 +1,17 @@
-use crate::{system_prompt, Config, Mode, Reply};
+use crate::{system_prompt, Config, Reply};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 pub(crate) fn send_chat(
     config: &Config,
     history: &[(String, String)],
-    mode: Mode,
     ui_tx: &Sender<Reply>,
 ) -> Result<(String, u64, u64), String> {
     let url = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
-    let mode_prompt = system_prompt::load_mode_prompt(mode)?;
+    let system_prompt = system_prompt::load_prompt()?;
     let mut messages: Vec<serde_json::Value> = vec![serde_json::json!({
         "role": "system",
-        "content": mode_prompt
+        "content": system_prompt
     })];
     messages.extend(
         history
