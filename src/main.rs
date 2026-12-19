@@ -111,7 +111,7 @@ pub(crate) fn centered_rect(percent_x: u16, percent_y: u16, area: Rect) -> Rect 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mode { Plan, Build }
 impl Mode {
-    fn label(self) -> &'static str { match self { Self::Plan => "PLAN", Self::Build => "BUILD" } }
+    pub(crate) fn label(self) -> &'static str { match self { Self::Plan => "PLAN", Self::Build => "BUILD" } }
     fn next(self) -> Self { match self { Self::Plan => Self::Build, Self::Build => Self::Plan } }
 }
 
