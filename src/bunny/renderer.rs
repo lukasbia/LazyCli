@@ -64,13 +64,7 @@ pub fn render(area: Rect, buf: &mut Buffer, state: BunnyState, tick: usize) {
             }
         }
     }
-    let nose_x = x0.saturating_add(10);
-    let nose_y = y0.saturating_add(4);
-    if nose_x < area.right() && nose_y < area.bottom() {
-        let nose = buf.get_mut(nose_x, nose_y);
-        nose.set_symbol("▪");
-        nose.set_fg(Color::LightMagenta);
-    }
+
 }
 
 /// Animated thought bubble. The changing symbols are decorative indicators,
