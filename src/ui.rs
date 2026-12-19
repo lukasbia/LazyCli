@@ -6,7 +6,7 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
     let rows = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(1), Constraint::Min(5), Constraint::Length(4)])
+        .constraints([Constraint::Length(5), Constraint::Min(5), Constraint::Length(4)])
         .split(area);
     draw_header(frame, rows[0], app);
     if app.setup { draw_setup(frame, rows[1], app); }
@@ -23,16 +23,55 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
 }
 
 pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
-    let line = Line::from(vec![
-        Span::styled("# LazyAgent", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-        Span::raw("    "),
-        Span::styled("TOKENS ", Style::default().fg(Color::DarkGray)),
-        Span::styled(format_tokens(app.tokens), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-        Span::raw("    "),
-        Span::styled("CONTEXT ", Style::default().fg(Color::DarkGray)),
-        Span::styled(format_tokens(app.cached), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-    ]);
-    frame.render_widget(Paragraph::new(line).alignment(Alignment::Center), area);
+    // 3x5 pixel font. Each filled pixel is drawn as a literal '#'.
+    let glyphs = [
+        ["###", "#.#", "###", "#.#", "#.#"], // A
+        ["##.", "#.#", "##.", "#.#", "##."], // B
+        ["###", "#..", "#..", "#..", "###"], // C
+        ["##.", "#.#", "#.#", "#.#", "##."], // D
+        ["###", "#..", "##.", "#..", "###"], // E
+        ["###", "#..", "##.", "#..", "#.."], // F
+        ["###", "#..", "#.#", "#.#", "###"], // G
+        ["#.#", "#.#", "###", "#.#", "#.#"], // H
+        ["###", ".#.", ".#.", ".#.", "###"], // I
+        ["..#", "..#", "..#", "#.#", "###"], // J
+        ["#.#", "##.", "#..", "##.", "#.#"], // K
+        ["#..", "#..", "#..", "#..", "###"], // L
+        ["#.#", "###", "###", "#.#", "#.#"], // N
+        ["###", "#.#", "#.#", "#.#", "###"], // O
+        ["##.", "#.#", "##.", "#..", "#.."], // P
+        ["##.", "#.#", "##.", "#.#", "#.#"], // R
+        ["###", "#..", "###", "..#", "###"], // S
+        ["###", ".#.", ".#.", ".#.", ".#."], // T
+        ["#.#", "#.#", "#.#", "#.#", "###"], // U
+        ["#.#", "#.#", ".#.", ".#.", ".#."], // Y
+    ];
+    let letters = [
+        (11, 3), (0, 0), (19, 3), (20, 3), (0, 0),
+        (6, 3), (4, 3), (11, 3), (20, 3),
+    ];
+    let logo: Vec<Line> = (0..5).map(|row| {
+        let mut pixels = String::new();
+        for (index, (glyph, _)) in letters.iter().enumerate() {
+            if index > 0 { pixels.push(' '); }
+            pixels.push_str(glyphs[*glyph][row]);
+        }
+        Line::from(Span::styled(pixels, Style::default().fg(Color::White).add_modifier(Modifier::BOLD)))
+    }).collect();
+    let columns = Layout::default().direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(62), Constraint::Percentage(38)]).split(area);
+    frame.render_widget(Paragraph::new(Text::from(logo)).alignment(Alignment::Center), columns[0]);
+    let usage = vec![
+        Line::from(vec![
+            Span::styled("TOKENS ", Style::default().fg(Color::DarkGray)),
+            Span::styled(format_tokens(app.tokens), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+        ]),
+        Line::from(vec![
+            Span::styled("CONTEXT ", Style::default().fg(Color::DarkGray)),
+            Span::styled(format_tokens(app.cached), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+        ]),
+    ];
+    frame.render_widget(Paragraph::new(Text::from(usage)).alignment(Alignment::Center), columns[1]);
 }
 
 pub(crate) fn semantic_color(text: &str) -> Color {
