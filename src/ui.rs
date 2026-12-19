@@ -153,7 +153,7 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
         let visible_height = qrows[0].height as usize;
         let scroll = lines.len().saturating_sub(visible_height) as u16;
         let chat = Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }).scroll((scroll, 0))
-            ;
+            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" conversation "));
         frame.render_widget(chat, qrows[0]);
         let question_block = Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)).title(format!(" Question: {} ", question.prompt));
         let question_inner = question_block.inner(qrows[1]);
