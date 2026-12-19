@@ -149,6 +149,8 @@ pub(crate) struct App {
     pub(crate) session_picker: bool,
     pub(crate) session_list: Vec<sessions::SessionEntry>,
     pub(crate) session_selected: usize,
+    pub(crate) active_session_path: Option<PathBuf>,
+    pub(crate) conversation_button_rect: Rect,
     pub(crate) stats_open: bool,
     pub(crate) system_prompt_editor: bool,
     pub(crate) system_prompt_text: String,
@@ -169,7 +171,8 @@ impl App {
             status: "Ready".into(), tokens: 0, cached: 0,
             tx, rx, tick: 0, should_quit: false,
             project_path: None, project_picker: false, project_input: String::new(), project_list: Vec::new(), project_selected: 0,
-            session_picker: false, session_list: Vec::new(), session_selected: 0,
+            session_picker: false, session_list: Vec::new(), session_selected: 0, active_session_path: None,
+            conversation_button_rect: Rect::default(),
             stats_open: false, system_prompt_editor: false, system_prompt_text: String::new(), usage_stats: usage::load() }
     }
     fn submit(&mut self) {
@@ -388,10 +391,7 @@ impl App {
         self.status = "Choose a project or enter a folder path".into();
     }
     pub(crate) fn open_session_picker(&mut self) {
-        let Some(project) = self.project_path.clone() else {
-            self.messages.push(Message { role: "assistant".into(), content: "Open or create a project first with /project.".into() }); return;
-        };
-        self.session_list = sessions::list_sessions(&project);
+        self.session_list = sessions::list_sessions();
         self.session_selected = 0;
         self.session_picker = true;
         self.status = "Choose a saved conversation".into();
@@ -411,35 +411,35 @@ impl App {
     }
     pub(crate) fn load_selected_session(&mut self) {        let Some(entry) = self.session_list.get(self.session_selected) else { return; };
         match sessions::load_session(&entry.path) {
-            Ok(data) => { self.messages = data.messages; self.session_picker = false; self.status = format!("Loaded conversation: {}", data.title); self.logs.push(format!("Conversation loaded: {}", data.title)); }
+            Ok(data) => { self.messages = data.messages; self.active_session_path = Some(entry.path.clone()); self.session_picker = false; self.status = format!("Loaded conversation: {}", data.title); self.logs.push(format!("Conversation loaded: {}", data.title)); }
             Err(error) => self.status = format!("Could not load conversation: {error}"),
         }
     }
 
-    pub(crate) fn persist_current_session(&self) {
-        let Some(project) = self.project_path.as_ref() else { return; };
+    pub(crate) fn persist_current_session(&mut self) {
         if self.messages.is_empty() { return; }
         let title = self.messages.iter().find(|m| m.role == "user")
-            .map(|m| m.content.chars().take(48).collect::<String>()).unwrap_or_else(|| "Conversation".into());
-        if let Err(error) = sessions::save_current(project, &title, &self.messages) {
-            eprintln!("Could not save conversation: {error}");
+            .map(|m| m.content.chars().take(56).collect::<String>()).unwrap_or_else(|| "Conversation".into());
+        let result = if let Some(directory) = self.active_session_path.as_ref() {
+            sessions::save_current(directory, &self.messages).map(|_| directory.clone())
+        } else {
+            sessions::save_session(&title, &self.messages)
+        };
+        match result {
+            Ok(directory) => self.active_session_path = Some(directory),
+            Err(error) => self.status = format!("Could not save conversation: {error}"),
         }
     }
 
     pub(crate) fn start_new_session(&mut self) {
         if self.busy { self.status = "Wait for the current response before starting a new session".into(); return; }
-        let Some(project) = self.project_path.clone() else {
-            self.messages.push(Message { role: "assistant".into(), content: "Open or create a project first with /project.".into() }); return;
-        };
         if !self.messages.is_empty() {
-            let title = self.messages.iter().find(|m| m.role == "user")
-                .map(|m| m.content.chars().take(48).collect::<String>()).unwrap_or_else(|| "Conversation".into());
-            match sessions::save_session(&project, &title, &self.messages) {
-                Ok(_) => self.logs.push(format!("Saved conversation: {title}")),
-                Err(error) => { self.status = format!("Could not save current conversation: {error}"); return; }
-            }
+            self.persist_current_session();
+            self.logs.push("Saved current conversation.".into());
         }
-        self.messages.clear(); self.tokens = 0; self.cached = 0;
+        self.messages.clear();
+        self.active_session_path = None;
+        self.tokens = 0; self.cached = 0;
         self.status = "New conversation started".into(); self.logs.push("Started a new conversation.".into());
     }
 
