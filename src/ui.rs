@@ -196,6 +196,7 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
     if let Some(question) = &app.pending_question {
         let panel_height = (question.options.len() as u16 + 4).clamp(5, 13);
         let qrows = Layout::default().direction(Direction::Vertical).constraints([Constraint::Min(3), Constraint::Length(panel_height)]).split(area);
+        app.conversation_rect = qrows[0];
         let max_scroll = conversation_max_scroll(&app.messages, app.busy, qrows[0]);
         let scroll = app.conversation_scroll.unwrap_or(max_scroll).min(max_scroll);
         if let Some(offset) = app.conversation_scroll.as_mut() { *offset = (*offset).min(max_scroll); }
