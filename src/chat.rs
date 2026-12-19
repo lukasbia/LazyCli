@@ -99,6 +99,11 @@ pub(crate) fn send_chat(
         completed_history.push(("assistant".to_string(), answer.clone()));
         let _ = crate::summarizer::update_memory(&completed_history);
 
+        // Save a summary after the main AI completes so its latest work is included.
+        let mut completed_history = history.to_vec();
+        completed_history.push(("assistant".to_string(), answer.clone()));
+        let _ = crate::summarizer::update_memory(&completed_history);
+
         return Ok((answer, total_tokens, cached_tokens));
     }
 
