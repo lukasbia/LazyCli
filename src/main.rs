@@ -190,8 +190,9 @@ impl App {
                 }
             }
             let answer = self.resolve_question_answer(&text);
-            if let Some(tx) = self.question_answer_tx.take() { let _ = tx.send(answer); }
+            if let Some(tx) = self.question_answer_tx.take() { let _ = tx.send(answer.clone()); }
             self.messages.push(Message { role: "user".into(), content: answer.clone() });
+            self.persist_current_session();
             self.pending_question = None;
             self.input.clear();
             self.busy = true;
