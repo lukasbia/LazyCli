@@ -427,6 +427,24 @@ fn run(app: &mut App) -> io::Result<()> {
                 Event::Key(key) if key.kind == event::KeyEventKind::Press => {
                     if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
                         app.should_quit = true;
+                    } else if app.project_picker {
+                        match key.code {
+                            KeyCode::Esc => { app.project_picker = false; app.project_input.clear(); }
+                            KeyCode::Up => app.project_selected = app.project_selected.saturating_sub(1),
+                            KeyCode::Down => app.project_selected = (app.project_selected + 1).min(app.project_list.len().saturating_sub(1)),
+                            KeyCode::Enter => app.choose_project(),
+                            KeyCode::Backspace => { app.project_input.pop(); }
+                            KeyCode::Char(c) => app.project_input.push(c),
+                            _ => {}
+                        }
+                    } else if app.session_picker {
+                        match key.code {
+                            KeyCode::Esc => app.session_picker = false,
+                            KeyCode::Up => app.session_selected = app.session_selected.saturating_sub(1),
+                            KeyCode::Down => app.session_selected = (app.session_selected + 1).min(app.session_list.len().saturating_sub(1)),
+                            KeyCode::Enter => app.load_selected_session(),
+                            _ => {}
+                        }
                     } else if app.model_picker {
                         match key.code {
                             KeyCode::Esc => { app.model_picker = false; app.status = "Model selection closed".into(); }
