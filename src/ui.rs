@@ -251,7 +251,7 @@ pub(crate) fn draw_system_prompt_editor(frame: &mut Frame, app: &App) {
 pub(crate) fn draw_model_picker(frame: &mut Frame, app: &mut App) {
     let area = centered_rect(72, 76, frame.area());
     frame.render_widget(Clear, area);
-    let block = Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)).title(format!(" {} models ", app.config.provider));
+    let block = Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)).title(format!(" {} models · {} available ", app.config.provider, app.models.len()));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let visible = inner.height.saturating_sub(2) as usize;
@@ -277,7 +277,7 @@ pub(crate) fn draw_model_picker(frame: &mut Frame, app: &mut App) {
         app.model_row_rects.push(Rect { x: inner.x, y: inner.y + i as u16, width: inner.width, height: 1 });
     }
     frame.render_widget(table, Rect { x: inner.x, y: inner.y, width: inner.width, height: inner.height.saturating_sub(1) });
-    let footer = "↑/↓: select   Enter: use model   r: refresh   Esc: close";
+    let footer = "↑/↓: browse all   Enter: use model   r: refresh   Esc: close";
     frame.render_widget(Paragraph::new(footer).style(Style::default().fg(Color::DarkGray)), Rect { x: inner.x, y: inner.bottom().saturating_sub(1), width: inner.width, height: 1 });
 }
 
