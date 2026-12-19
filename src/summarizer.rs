@@ -91,6 +91,12 @@ pub(crate) fn initialize() -> Result<(), String> {
     Ok(())
 }
 
+/// Read the last completed memory to inject into the next main-agent request.
+pub(crate) fn load_memory() -> Result<String, String> {
+    fs::read_to_string(root().join("summarizer.md"))
+        .map_err(|e| format!("Cannot read summarizer memory: {e}"))
+}
+
 /// Generate a complete replacement memory from previous memory and recent work.
 pub(crate) fn update_memory(history: &[(String, String)]) -> Result<String, String> {
     let base = root();
