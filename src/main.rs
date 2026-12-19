@@ -191,6 +191,7 @@ impl App {
             }
             let answer = self.resolve_question_answer(&text);
             if let Some(tx) = self.question_answer_tx.take() { let _ = tx.send(answer); }
+            self.messages.push(Message { role: "user".into(), content: answer.clone() });
             self.pending_question = None;
             self.input.clear();
             self.busy = true;
@@ -302,6 +303,8 @@ impl App {
                     self.busy = false;
                     self.status = "Waiting for your answer".into();
                     self.logs.push("Agent asked a question.".into());
+                    let transcript = format!("Question: {}\n{}", prompt, options.iter().enumerate().map(|(i, option)| format!("{}. {}", i + 1, option)).collect::<Vec<_>>().join("\n"));
+                    self.messages.push(Message { role: "assistant".into(), content: transcript });
                     self.pending_question = Some(PendingQuestion { prompt, options });
                     self.question_answer_tx = Some(answer_tx);
                     self.custom_answer_mode = false;
@@ -525,7 +528,7 @@ fn run(app: &mut App) -> io::Result<()> {
                     } else {
                         match key.code {
                             KeyCode::Enter => app.submit(),
-                            KeyCode::Esc => app.input.clear(),
+                            KeyCode::Esc => { if app.custom_answer_mode { app.custom_answer_mode = false; app.input.clear(); } else { app.input.clear(); } },
                             KeyCode::Backspace => { app.input.pop(); }
                             KeyCode::Char(c) => app.input.push(c),
                             _ => {}
@@ -533,7 +536,19 @@ fn run(app: &mut App) -> io::Result<()> {
                     }
                 }
                 Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
-                    if app.model_picker {
+                    if app.pending_question.is_some() {
+                        if let Some(index) = app.question_row_rects.iter().position(|r| mouse.column >= r.x && mouse.column < r.right() && mouse.row >= r.y && mouse.row < r.bottom()) {
+                            let option_count = app.pending_question.as_ref().map_or(0, |q| q.options.len());
+                            if index < option_count {
+                                app.input = (index + 1).to_string();
+                                app.submit();
+                            } else {
+                                app.custom_answer_mode = true;
+                                app.input.clear();
+                                app.status = "Enter your own answer".into();
+                            }
+                        }
+                    } else if app.model_picker {
                         if let Some(index) = app.model_row_rects.iter().position(|r| mouse.column >= r.x && mouse.column < r.right() && mouse.row >= r.y && mouse.row < r.bottom()) {
                             let visible = app.model_row_rects.len();
                             let start = app.model_selected.saturating_sub(visible.saturating_sub(1));
