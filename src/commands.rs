@@ -4,6 +4,9 @@ use crate::system_prompt;
 /// Handle built-in slash commands. Returns true when the input was consumed.
 pub(crate) fn handle(app: &mut App, input: &str) -> bool {
     match input {
+        "/project" => { app.open_project_picker(); true }
+        "/pastsession" => { app.open_session_picker(); true }
+        "/newsession" => { app.start_new_session(); true }
         "/provider" | "/setup" => {
             app.open_provider_picker();
             true
@@ -42,7 +45,7 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
         "/help" => {
             app.messages.push(Message {
                 role: "assistant".into(),
-                content: "Commands: /provider, /models, /system, /clear, /help, /quit".into(),
+                content: "Commands: /project, /pastsession, /newsession, /provider, /models, /system, /clear, /help, /quit".into(),
             });
             true
         }
