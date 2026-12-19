@@ -69,6 +69,8 @@ Run the executable:
 
 ## Local context summarizer
 
+The `llama_cpp` Rust dependency builds llama.cpp from source and statically links its backend into LazyAgent during compilation; a separate llama.cpp executable or system-wide install is not required. The build requires CMake, libclang, and a C/C++ compiler toolchain. At startup, LazyAgent checks and loads the bundled llama.cpp backend before entering the interface. If the model/backend is already usable, it reuses it; it does not clone or rebuild llama.cpp on every launch.
+
 On first launch, LazyAgent checks for the Qwen2.5-0.5B-Instruct Q4_K_M GGUF model. If it is missing or fails SHA-256 verification, LazyAgent downloads it and installs it under the user's application-data directory at `lazy-cli/summarizer/model/`. The model is not stored in the Git repository.
 
 The same `lazy-cli/summarizer/` directory contains:
