@@ -108,12 +108,6 @@ pub(crate) fn centered_rect(percent_x: u16, percent_y: u16, area: Rect) -> Rect 
         .constraints([Constraint::Percentage((100 - percent_x) / 2), Constraint::Percentage(percent_x), Constraint::Percentage((100 - percent_x) / 2)])
         .split(vertical[1])[1]
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Mode { Plan, Build }
-impl Mode {
-    pub(crate) fn label(self) -> &'static str { match self { Self::Plan => "PLAN", Self::Build => "BUILD" } }
-    fn next(self) -> Self { match self { Self::Plan => Self::Build, Self::Build => Self::Plan } }
-}
 
 pub(crate) struct App {
     pub(crate) config: Config,
@@ -124,7 +118,6 @@ pub(crate) struct App {
     pub(crate) setup_field: usize,
     pub(crate) setup_values: [String; 4],
     pub(crate) busy: bool,
-    pub(crate) mode: Mode,
     pub(crate) pending_question: Option<PendingQuestion>,
     pub(crate) question_answer_tx: Option<Sender<String>>,
     pub(crate) custom_answer_mode: bool,
@@ -166,7 +159,7 @@ impl App {
         ];
         let (tx, rx) = mpsc::channel();
         Self { config, messages: vec![], logs: vec!["Bunny is resting.".into()], input: String::new(), setup, setup_field: 0,
-            setup_values, busy: false, mode: Mode::Build, pending_question: None, question_answer_tx: None, custom_answer_mode: false, question_row_rects: Vec::new(),
+            setup_values, busy: false, pending_question: None, question_answer_tx: None, custom_answer_mode: false, question_row_rects: Vec::new(),
             provider_picker: false, provider_key_modal: false, model_picker: false, models: Vec::new(), model_selected: 0, model_row_rects: Vec::new(), provider_selected: 0, provider_key_input: String::new(), provider_row_rects: Vec::new(),
             status: "Ready".into(), tokens: 0, cached: 0,
             tx, rx, tick: 0, should_quit: false,
@@ -221,9 +214,8 @@ impl App {
         let history: Vec<(String, String)> = self.messages.iter()
             .map(|m| (m.role.clone(), m.content.clone())).collect();
         let tx = self.tx.clone();
-        let mode = self.mode;
         thread::spawn(move || {
-            let result = send_chat(&config, &history, mode, &tx);
+            let result = send_chat(&config, &history, &tx);
             let _ = tx.send(Reply::Finished(result));
         });
     }
@@ -519,13 +511,6 @@ fn run(app: &mut App) -> io::Result<()> {
                             KeyCode::Char(c) => app.setup_values[app.setup_field].push(c),
                             _ => {}
                         }
-                    } else if key.code == KeyCode::BackTab
-                        || (key.code == KeyCode::Tab && key.modifiers.contains(KeyModifiers::SHIFT)) {
-                        if !app.busy && app.pending_question.is_none() {
-                            app.mode = app.mode.next();
-                            app.status = format!("{} mode", app.mode.label());
-                            app.logs.push(format!("Switched to {} mode.", app.mode.label()));
-                        }
                     } else {
                         match key.code {
                             KeyCode::Enter => app.submit(),
@@ -683,9 +668,4 @@ mod tests {
         assert!(text.contains("Waiting for the API response"));
     }
 
-    #[test]
-    fn mode_switches_in_both_directions() {
-        assert_eq!(Mode::Plan.next(), Mode::Build);
-        assert_eq!(Mode::Build.next(), Mode::Plan);
-    }
 }
