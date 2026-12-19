@@ -531,6 +531,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 fn run(app: &mut App) -> io::Result<()> {
     let mut terminal = ratatui::init();
+    let mut escape_pressed_at: Option<Instant> = None;
     execute!(io::stdout(), EnableMouseCapture)?;
     let result = loop {
         app.tick = app.tick.wrapping_add(1);
@@ -544,6 +545,7 @@ fn run(app: &mut App) -> io::Result<()> {
         if event::poll(Duration::from_millis(100))? {
             match event::read()? {
                 Event::Key(key) if key.kind == event::KeyEventKind::Press => {
+                    if key.code != KeyCode::Esc { escape_pressed_at = None; }
                     if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
                         app.should_quit = true;
                     } else if app.system_prompt_editor {
@@ -635,7 +637,20 @@ fn run(app: &mut App) -> io::Result<()> {
                             }
                             KeyCode::Home => app.conversation_scroll = Some(0),
                             KeyCode::End => app.conversation_scroll = None,
-                            KeyCode::Esc => { if app.custom_answer_mode { app.custom_answer_mode = false; app.input.clear(); } else { app.input.clear(); } },
+                            KeyCode::Esc => {
+                                if app.custom_answer_mode {
+                                    app.custom_answer_mode = false;
+                                    app.input.clear();
+                                    escape_pressed_at = None;
+                                } else if escape_pressed_at.is_some_and(|previous| previous.elapsed() <= Duration::from_millis(800)) {
+                                    app.input.clear();
+                                    app.should_quit = true;
+                                } else {
+                                    app.input.clear();
+                                    escape_pressed_at = Some(Instant::now());
+                                    app.status = "Press Esc again to return to the terminal".into();
+                                }
+                            },
                             KeyCode::Backspace => { app.input.pop(); }
                             KeyCode::Char(c) => app.input.push(c),
                             _ => {}
