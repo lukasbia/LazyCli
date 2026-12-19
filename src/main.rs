@@ -663,15 +663,17 @@ mod tests {
     }
 
     #[test]
-    fn api_assistant_response_is_rendered_in_conversation_lines() {
+    fn user_and_assistant_messages_are_rendered_in_conversation_lines() {
         let messages = vec![
             Message { role: "user".into(), content: "hello".into() },
-            Message { role: "assistant".into(), content: "API response text".into() },
+            Message { role: "assistant".into(), content: "**API response** text".into() },
         ];
         let rendered = conversation_lines(&messages, false);
         let text = rendered.iter().map(|line| line.to_string()).collect::<Vec<_>>().join("\n");
-        assert!(text.contains("API response text"));
-        assert!(!text.contains("hello"));
+        assert!(text.contains("You"));
+        assert!(text.contains("hello"));
+        assert!(text.contains("Lazy CLI"));
+        assert!(text.contains("API response"));
     }
 
     #[test]
