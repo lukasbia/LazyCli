@@ -1,12 +1,12 @@
 [package]
-name = "lazy-cli"
+name = "lazy-agent"
 version = "0.1.0"
 edition = "2021"
-description = "A terminal AI client with a small animated bunny companion"
+description = "A terminal AI coding agent with a small animated bunny companion"
 license = "MIT"
 
 [[bin]]
-name = "lazy"
+name = "lazy-agent"
 path = "src/main.rs"
 
 [dependencies]
