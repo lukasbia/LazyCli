@@ -1,4 +1,5 @@
 use crate::{App, Message, ModelInfo, PROVIDERS, centered_rect};
+use crate::bunny::{animation::BunnyState, renderer::BunnyWidget};
 use ratatui::{layout::{Constraint, Direction, Layout, Rect}, style::{Color, Modifier, Style}, text::{Line, Span, Text}, widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table, Wrap}, Frame};
 
 pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
