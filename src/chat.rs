@@ -1,4 +1,5 @@
 use crate::{Config, Mode, Reply, ModelInfo};
+use std::sync::mpsc;
 use std::{sync::mpsc::Sender, time::Duration};
 
 pub(crate) fn send_chat(config: &Config, history: &[(String, String)], mode: Mode, project_prompt: &str, ui_tx: &Sender<Reply>) -> Result<(String, u64, u64), String> {
