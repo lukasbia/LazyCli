@@ -415,7 +415,7 @@ pub(crate) fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
             Span::styled(format_tokens(app.cached), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
         ]));
         if app.busy {
-            const FRAMES: [&str; 10] = [
+            const FRAMES: [&str; 13] = [
                 ">>>>>>>",
                 "%>>>>>>",
                 "#%>>>>>",
@@ -426,6 +426,9 @@ pub(crate) fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
                 "<%####%",
                 "<<%####",
                 "<<<%###",
+                "<<<<%##",
+                "<<<<<%#",
+                "<<<<<<#",
             ];
             let frame_index = (app.tick / 2) % FRAMES.len();
             let animation = FRAMES[frame_index];
