@@ -85,7 +85,7 @@ enum Reply {
 pub(crate) struct PendingQuestion { prompt: String, options: Vec<String> }
 #[derive(Clone, Copy)]
 pub(crate) struct ProviderPreset { name: &'static str, base_url: &'static str, model: &'static str }
-const PROVIDERS: &[ProviderPreset] = &[
+pub(crate) const PROVIDERS: &[ProviderPreset] = &[
     ProviderPreset { name: "OpenAI", base_url: "https://api.openai.com/v1", model: "gpt-4.1-mini" },
     ProviderPreset { name: "OpenCode", base_url: "https://opencode.ai/inference/openai/v1", model: "kimi-k3" },
     ProviderPreset { name: "OpenRouter", base_url: "https://openrouter.ai/api/v1", model: "openai/gpt-4.1-mini" },
