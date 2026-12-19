@@ -37,8 +37,10 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
             true
         }
         "/clear" => {
+            app.persist_current_session();
             app.messages.clear();
-            app.status = "Conversation cleared".into();
+            app.active_session_path = None;
+            app.status = "Conversation cleared · previous conversation archived".into();
             true
         }
         "/help" => {
