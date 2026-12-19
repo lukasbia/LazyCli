@@ -147,6 +147,8 @@ pub(crate) struct App {
     pub(crate) session_list: Vec<sessions::SessionEntry>,
     pub(crate) session_selected: usize,
     pub(crate) stats_open: bool,
+    pub(crate) system_prompt_editor: bool,
+    pub(crate) system_prompt_text: String,
     pub(crate) usage_stats: usage::UsageStats,
 }
 impl App {
@@ -165,7 +167,7 @@ impl App {
             tx, rx, tick: 0, should_quit: false,
             project_path: None, project_picker: false, project_input: String::new(), project_list: Vec::new(), project_selected: 0,
             session_picker: false, session_list: Vec::new(), session_selected: 0,
-            stats_open: false, usage_stats: usage::load() }
+            stats_open: false, system_prompt_editor: false, system_prompt_text: String::new(), usage_stats: usage::load() }
     }
     fn submit(&mut self) {
         let text = self.input.trim().to_string();
@@ -344,6 +346,22 @@ impl App {
         }
     }
 
+    pub(crate) fn open_system_prompt_editor(&mut self) {
+        let path = system_prompt::prompt_path();
+        match fs::read_to_string(&path) {
+            Ok(prompt) => { self.system_prompt_text = prompt; self.system_prompt_editor = true; self.status = format!("Editing {}", path.display()); }
+            Err(error) => { self.messages.push(Message { role: "assistant".into(), content: format!("Could not open {}: {error}", path.display()) }); }
+        }
+    }
+
+    fn save_system_prompt(&mut self) {
+        let path = system_prompt::prompt_path();
+        match fs::write(&path, &self.system_prompt_text) {
+            Ok(()) => { self.system_prompt_editor = false; self.status = "System prompt saved".into(); self.logs.push("System prompt updated.".into()); }
+            Err(error) => { self.status = format!("Could not save system prompt: {error}"); }
+        }
+    }
+
     pub(crate) fn open_stats(&mut self) {
         self.usage_stats = usage::load();
         self.stats_open = true;
@@ -450,6 +468,18 @@ fn run(app: &mut App) -> io::Result<()> {
                 Event::Key(key) if key.kind == event::KeyEventKind::Press => {
                     if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
                         app.should_quit = true;
+                    } else if app.system_prompt_editor {
+                        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('s') {
+                            app.save_system_prompt();
+                        } else {
+                            match key.code {
+                                KeyCode::Esc => { app.system_prompt_editor = false; app.system_prompt_text.clear(); app.status = "System prompt editing cancelled".into(); }
+                                KeyCode::Enter => app.system_prompt_text.push('\n'),
+                                KeyCode::Backspace => { app.system_prompt_text.pop(); }
+                                KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => app.system_prompt_text.push(c),
+                                _ => {}
+                            }
+                        }
                     } else if app.stats_open {
                         if key.code == KeyCode::Esc || key.code == KeyCode::Enter { app.stats_open = false; }
                     } else if app.project_picker {
