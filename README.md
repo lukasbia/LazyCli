@@ -83,9 +83,9 @@ Run the executable:
 
 The `llama_cpp` Rust dependency builds llama.cpp from source and statically links its backend into LazyAgent during compilation; a separate llama.cpp executable or system-wide install is not required. The build requires CMake, libclang, and a C/C++ compiler toolchain. At startup, LazyAgent checks and loads the bundled llama.cpp backend before entering the interface. If the model/backend is already usable, it reuses it; it does not clone or rebuild llama.cpp on every launch.
 
-On first launch, LazyAgent checks for the Qwen2.5-0.5B-Instruct Q4_K_M GGUF model. If it is missing or fails SHA-256 verification, LazyAgent downloads it and installs it under the user's application-data directory at `lazy-cli/summarizer/model/`. The model is not stored in the Git repository.
+On first launch, LazyAgent checks for the Qwen2.5-0.5B-Instruct Q4_K_M GGUF model. If it is missing or fails SHA-256 verification, LazyAgent downloads it and installs it under the user's application-data directory at `LazyAgent/summarizer/model/`. The model is not stored in the Git repository.
 
-The same `lazy-cli/summarizer/` directory contains:
+The same `LazyAgent/summarizer/` directory contains:
 - `instructions.md` — the summarizer's dedicated instructions.
 - `summarizer.md` — compact project and work memory.
 
@@ -93,9 +93,23 @@ After each completed main-agent response, the local model rewrites the memory fi
 
 If model installation fails, LazyAgent still starts; local memory remains unavailable until the model can be installed.
 
-## Configuration
+## Persistent user data
 
-Configuration is stored in the operating system's user config directory under `lazy-cli/config.toml`. On Unix, the file is created with mode `0600`.
+All user data is stored outside the installation directory in one `LazyAgent` folder. Updating or replacing the executable does not remove this folder.
+
+- `config.toml` — active provider, API key, endpoint, and selected model.
+- `usage.json` — lifetime and monthly token usage.
+- `projects.json` — remembered project folders.
+- `lazyagent conversation/conversation pack/` — saved conversations and Markdown transcripts.
+- `summarizer/` — local summarizer model, instructions, and long-term work memory.
+- `systemprompt.md` — the editable main-agent system prompt.
+
+Location by platform:
+- Windows: `%LOCALAPPDATA%\\LazyAgent`
+- macOS: `~/Library/Application Support/LazyAgent`
+- Linux: `~/.local/share/LazyAgent`
+
+On first launch after this change, LazyAgent copies existing configuration, token usage, project lists, conversations, summarizer files, and the current `systemprompt.md` into the new folder when those destination files do not already exist. The old files are left untouched. API keys are stored in `config.toml`; on Unix, the file is restricted to owner read/write permissions (`0600`). Keep this folder private and do not commit it to a repository.
 
 
 ### OpenCode
