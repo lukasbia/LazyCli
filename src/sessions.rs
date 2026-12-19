@@ -56,6 +56,14 @@ pub(crate) fn list_sessions(project: &Path) -> Vec<SessionEntry> {
     entries
 }
 
+pub(crate) fn save_current(project: &Path, title: &str, messages: &[Message]) -> io::Result<()> {
+    let directory = project.join(".lazy-cli").join("sessions");
+    fs::create_dir_all(&directory)?;
+    let updated_at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+    let data = SessionData { title: title.to_string(), updated_at, messages: messages.to_vec() };
+    fs::write(directory.join("current.json"), serde_json::to_vec_pretty(&data).map_err(io::Error::other)?)
+}
+
 pub(crate) fn save_session(project: &Path, title: &str, messages: &[Message]) -> io::Result<PathBuf> {
     let directory = project.join(".lazy-cli").join("sessions");
     fs::create_dir_all(&directory)?;
