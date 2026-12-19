@@ -6,7 +6,7 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
     let rows = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(5), Constraint::Min(5), Constraint::Length(4)])
+        .constraints([Constraint::Length(5), Constraint::Min(5), Constraint::Length(5)])
         .split(area);
     draw_header(frame, rows[0], app);
     if app.setup { draw_setup(frame, rows[1], app); }
@@ -59,26 +59,14 @@ pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
         }
         Line::from(Span::styled(pixels, Style::default().fg(Color::White).add_modifier(Modifier::BOLD)))
     }).collect();
-    let columns = Layout::default().direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(62), Constraint::Percentage(38)]).split(area);
+    let logo_area = Rect { x: area.x, y: area.y, width: area.width, height: area.height };
     app.conversation_button_rect = Rect { x: area.x, y: area.y, width: 11.min(area.width), height: 1.min(area.height) };
     frame.render_widget(
         Paragraph::new(" Chats ").style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD))
             .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray))),
         app.conversation_button_rect,
     );
-    frame.render_widget(Paragraph::new(Text::from(logo)).alignment(Alignment::Center), columns[0]);
-    let usage = vec![
-        Line::from(vec![
-            Span::styled("TOKENS ", Style::default().fg(Color::DarkGray)),
-            Span::styled(format_tokens(app.tokens), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-        ]),
-        Line::from(vec![
-            Span::styled("CONTEXT ", Style::default().fg(Color::DarkGray)),
-            Span::styled(format_tokens(app.cached), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-        ]),
-    ];
-    frame.render_widget(Paragraph::new(Text::from(usage)).alignment(Alignment::Center), columns[1]);
+    frame.render_widget(Paragraph::new(Text::from(logo)).alignment(Alignment::Center), logo_area);
 }
 
 pub(crate) fn semantic_color(text: &str) -> Color {
@@ -402,6 +390,13 @@ pub(crate) fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
             provider_label,
             Style::default().fg(Color::DarkGray),
         )));
+        lines.push(Line::from(vec![
+            Span::styled("TOKENS ", Style::default().fg(Color::DarkGray)),
+            Span::styled(format_tokens(app.tokens), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+            Span::raw("  "),
+            Span::styled("CONTEXT ", Style::default().fg(Color::DarkGray)),
+            Span::styled(format_tokens(app.cached), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+        ]));
     }
 
     frame.render_widget(
