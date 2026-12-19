@@ -1,5 +1,4 @@
 use crate::{App, Message};
-use crate::system_prompt;
 
 /// Handle built-in slash commands. Returns true when the input was consumed.
 pub(crate) fn handle(app: &mut App, input: &str) -> bool {
@@ -24,9 +23,9 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
             true
         }
         "/system" => {
-            let path = system_prompt::mode_prompt_path(app.mode);
-            let detail = match system_prompt::load_mode_prompt(app.mode) {
-                Ok(prompt) => format!("{} mode prompt loaded from {} ({} characters).", app.mode.label(), path.display(), prompt.chars().count()),
+            let path = crate::system_prompt::prompt_path();
+            let detail = match crate::system_prompt::load_prompt() {
+                Ok(prompt) => format!("Main system prompt loaded from {} ({} characters).", path.display(), prompt.chars().count()),
                 Err(error) => error,
             };
             app.messages.push(Message { role: "assistant".into(), content: detail });
