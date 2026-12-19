@@ -1,2 +1,4 @@
 /target/
 *.log
+
+# Summarizer model and memory are stored outside the Git checkout.
