@@ -6,7 +6,7 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
     let rows = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(5), Constraint::Min(5), Constraint::Length(5)])
+        .constraints([Constraint::Length(5), Constraint::Min(5), Constraint::Length(6)])
         .split(area);
     draw_header(frame, rows[0], app);
     if app.setup { draw_setup(frame, rows[1], app); }
@@ -23,7 +23,7 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
 }
 
 pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
-    // 3x5 pixel font. Each filled pixel is drawn as a literal '#'.
+    // Render the wordmark as individual terminal pixels, not literal hash characters.
     let glyphs = [
         ["###", "#.#", "###", "#.#", "#.#"], // A
         ["##.", "#.#", "##.", "#.#", "##."], // B
@@ -41,23 +41,25 @@ pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
         ["###", "#.#", "#.#", "#.#", "###"], // O
         ["##.", "#.#", "##.", "#..", "#.."], // P
         ["##.", "#.#", "##.", "#.#", "#.#"], // R
-        ["###", "#..", "###", "..#", "###"], // S
         ["###", ".#.", ".#.", ".#.", ".#."], // T
         ["#.#", "#.#", "#.#", "#.#", "###"], // U
         ["#.#", "#.#", ".#.", ".#.", ".#."], // Y
         ["###", "..#", ".#.", "#..", "###"], // Z
     ];
-    let letters = [
-        (11, 0), (0, 0), (20, 0), (19, 0), (0, 0),
-        (6, 0), (4, 0), (12, 0), (17, 0),
-    ];
+    let letters = [11usize, 0, 19, 18, 0, 6, 4, 12, 16]; // LAZYAGENT
     let logo: Vec<Line> = (0..5).map(|row| {
-        let mut pixels = String::new();
-        for (index, (glyph, _)) in letters.iter().enumerate() {
-            if index > 0 { pixels.push(' '); }
-            pixels.push_str(glyphs[*glyph][row]);
+        let mut pixels = Vec::new();
+        for (index, glyph) in letters.iter().enumerate() {
+            if index > 0 { pixels.push(Span::raw(" ")); }
+            for pixel in glyphs[*glyph][row].chars() {
+                pixels.push(if pixel == '#' {
+                    Span::styled("█", Style::default().fg(Color::Gray))
+                } else {
+                    Span::raw(" ")
+                });
+            }
         }
-        Line::from(Span::styled(pixels, Style::default().fg(Color::White).add_modifier(Modifier::BOLD)))
+        Line::from(pixels)
     }).collect();
     let logo_area = Rect { x: area.x, y: area.y, width: area.width, height: area.height };
     app.conversation_button_rect = Rect { x: area.x, y: area.y, width: 11.min(area.width), height: 1.min(area.height) };
@@ -412,6 +414,35 @@ pub(crate) fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
             Span::styled("CONTEXT ", Style::default().fg(Color::DarkGray)),
             Span::styled(format_tokens(app.cached), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
         ]));
+        if app.busy {
+            const FRAMES: [&str; 10] = [
+                ">>>>>>>",
+                "%>>>>>>",
+                "#%>>>>>",
+                "##%>>>>",
+                "###%>>>",
+                "####%>>",
+                "%####%>",
+                "<%####%",
+                "<<%####",
+                "<<<%###",
+            ];
+            let frame_index = (app.tick / 2) % FRAMES.len();
+            let animation = FRAMES[frame_index];
+            let spans = animation.chars().map(|pixel| {
+                let (symbol, color) = match pixel {
+                    '#' => ("█", Color::Gray),
+                    '%' => ("░", Color::DarkGray),
+                    '<' => ("‹", Color::DarkGray),
+                    '>' => ("›", Color::DarkGray),
+                    _ => (" ", Color::DarkGray),
+                };
+                Span::styled(symbol, Style::default().fg(color))
+            }).collect::<Vec<_>>();
+            lines.push(Line::from(spans));
+        } else {
+            lines.push(Line::from(""));
+        }
     }
 
     frame.render_widget(
