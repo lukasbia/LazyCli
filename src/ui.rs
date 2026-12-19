@@ -154,7 +154,7 @@ pub(crate) fn conversation_lines(messages: &[Message], busy: bool) -> Vec<Line<'
         let (label, color) = if message.role == "user" { ("You", Color::Cyan) } else { ("Lazy CLI", Color::White) };
         lines.push(Line::from(Span::styled(label, Style::default().fg(color).add_modifier(Modifier::BOLD))));
         if message.content.is_empty() {
-            lines.push(Line::from(Span::styled("(empty response)", Style::default().fg(Color::DarkGray)));
+            lines.push(Line::from(Span::styled("(empty response)", Style::default().fg(Color::DarkGray))));
         } else {
             lines.extend(markdown_lines(&message.content));
         }
