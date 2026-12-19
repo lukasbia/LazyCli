@@ -1,13 +1,13 @@
 use crossterm::{
-    pub(crate) event::{self, Event, KeyCode, KeyModifiers, MouseButton, MouseEventKind},
+    event::{self, Event, KeyCode, KeyModifiers, MouseButton, MouseEventKind},
     execute,
-    pub(crate) event::{DisableMouseCapture, EnableMouseCapture},
+    event::{DisableMouseCapture, EnableMouseCapture},
 };
 use ratatui::{
-    pub(crate) layout::{Constraint, Direction, Layout, Rect},
-    pub(crate) style::{Color, Modifier, Style},
-    pub(crate) text::{Line, Span, Text},
-    pub(crate) widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table, Wrap},
+    layout::{Constraint, Direction, Layout, Rect},
+    style::{Color, Modifier, Style},
+    text::{Line, Span, Text},
+    widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table, Wrap},
     Frame,
 };
 use serde::{Deserialize, Serialize};
