@@ -7,10 +7,7 @@ pub(crate) struct UsageStats {
     pub(crate) monthly: BTreeMap<String, u64>,
 }
 
-fn storage_path() -> PathBuf {
-    dirs::data_local_dir().or_else(dirs::config_dir).unwrap_or_else(|| PathBuf::from("."))
-        .join("lazy-cli").join("usage.json")
-}
+fn storage_path() -> PathBuf { crate::storage::usage_path() }
 
 fn current_month() -> String {
     let days = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() / 86_400;
