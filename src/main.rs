@@ -128,6 +128,7 @@ pub(crate) struct App {
     pub(crate) pending_question: Option<PendingQuestion>,
     pub(crate) question_answer_tx: Option<Sender<String>>,
     pub(crate) custom_answer_mode: bool,
+    pub(crate) question_row_rects: Vec<Rect>,
     pub(crate) provider_picker: bool,
     pub(crate) provider_key_modal: bool,
     pub(crate) model_picker: bool,
@@ -165,7 +166,7 @@ impl App {
         ];
         let (tx, rx) = mpsc::channel();
         Self { config, messages: vec![], logs: vec!["Bunny is resting.".into()], input: String::new(), setup, setup_field: 0,
-            setup_values, busy: false, mode: Mode::Build, pending_question: None, question_answer_tx: None, custom_answer_mode: false,
+            setup_values, busy: false, mode: Mode::Build, pending_question: None, question_answer_tx: None, custom_answer_mode: false, question_row_rects: Vec::new(),
             provider_picker: false, provider_key_modal: false, model_picker: false, models: Vec::new(), model_selected: 0, model_row_rects: Vec::new(), provider_selected: 0, provider_key_input: String::new(), provider_row_rects: Vec::new(),
             status: "Ready".into(), tokens: 0, cached: 0,
             tx, rx, tick: 0, should_quit: false,
@@ -220,8 +221,7 @@ impl App {
         let tx = self.tx.clone();
         let mode = self.mode;
         thread::spawn(move || {
-            let project_prompt = system_prompt::load_project_prompt();
-            let result = send_chat(&config, &history, mode, &project_prompt, &tx);
+            let result = send_chat(&config, &history, mode, &tx);
             let _ = tx.send(Reply::Finished(result));
         });
     }
