@@ -2,7 +2,7 @@ use crate::{system_prompt, Config, Reply};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-const FINALIZE_WORK_TOOL: serde_json::Value = serde_json::json!({
+fn finalize_work_tool() -> serde_json::Value {\n    serde_json::json!({
     "type": "function",
     "function": {
         "name": "finalize_work",
@@ -76,7 +76,7 @@ pub(crate) fn send_chat(
         let request_body = serde_json::json!({
             "model": config.model,
             "messages": messages,
-            "tools": [FINALIZE_WORK_TOOL],
+            "tools": [finalize_work_tool()],
             "tool_choice": "auto",
             "stream": false
         });
