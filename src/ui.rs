@@ -1,6 +1,6 @@
 use crate::{App, Message, ModelInfo, PROVIDERS, centered_rect};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
-use ratatui::{layout::{Constraint, Direction, Layout, Rect}, style::{Alignment, Color, Modifier, Style}, text::{Line, Span, Text}, widgets::{Block, Borders, Clear, Paragraph, Row, Table, Wrap, Cell}, Frame};
+use ratatui::{layout::{Alignment, Constraint, Direction, Layout, Rect}, style::{Color, Modifier, Style}, text::{Line, Span, Text}, widgets::{Block, Borders, Clear, Paragraph, Row, Table, Wrap, Cell}, Frame};
 
 pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
