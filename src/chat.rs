@@ -62,8 +62,6 @@ pub(crate) fn send_chat(
         let request_body = serde_json::json!({
             "model": config.model,
             "messages": messages,
-            "tools": [finalize_work_tool()],
-            "tool_choice": "auto",
             "stream": false
         });
         let response = client
@@ -270,7 +268,7 @@ fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Se
     let mut total_tokens = 0u64;
     let mut cached_tokens = 0u64;
     for _ in 0..8 {
-        let request_body = serde_json::json!({"model":config.model,"max_tokens":8192,"system":system,"messages":messages,"tools":[anthropic_finalize_tool()]});
+        let request_body = serde_json::json!({"model":config.model,"max_tokens":8192,"system":system,"messages":messages});
         let response = client.post(&url).header("x-api-key",&config.api_key).header("anthropic-version","2023-06-01").json(&request_body).send().map_err(|e|format!("Anthropic request failed: {e}"))?;
         let status = response.status();
         let body: serde_json::Value = response.json().map_err(|e|format!("Invalid Anthropic response ({status}): {e}"))?;
