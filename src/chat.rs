@@ -29,6 +29,7 @@ pub(crate) fn send_chat(
     history: &[(String, String)],
     ui_tx: &Sender<Reply>,
 ) -> Result<(String, u64, u64), String> {
+    if config.provider == "Anthropic" { return send_anthropic_chat(config, history, ui_tx); }
     let url = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
     let system_prompt = system_prompt::load_prompt()?;
     let mut messages: Vec<serde_json::Value> = vec![serde_json::json!({
@@ -246,4 +247,60 @@ mod tests {
     fn ignores_malformed_question_marker() {
         assert!(parse_question_marker("(question; Missing options)").is_none());
     }
+}
+
+fn anthropic_finalize_tool() -> serde_json::Value {
+    let tool = finalize_work_tool()["function"].clone();
+    serde_json::json!({"name":tool["name"],"description":tool["description"],"input_schema":tool["parameters"]})
+}
+fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Sender<Reply>) -> Result<(String, u64, u64), String> {
+    let url = format!("{}/messages", config.base_url.trim_end_matches('/'));
+    let system = system_prompt::load_prompt()?;
+    let mut messages: Vec<serde_json::Value> = Vec::new();
+    if let Ok(memory) = crate::summarizer::load_memory() {
+        if !memory.trim().is_empty() {
+            messages.push(serde_json::json!({"role":"user","content":format!("Project context memory:\n{memory}")}));
+            messages.push(serde_json::json!({"role":"assistant","content":"I will use this project context where relevant."}));
+        }
+    }
+    for (role, content) in history {
+        if role == "user" || role == "assistant" { messages.push(serde_json::json!({"role":role,"content":content})); }
+    }
+    let client = reqwest::blocking::Client::builder().timeout(Duration::from_secs(180)).build().map_err(|e| e.to_string())?;
+    let mut total_tokens = 0u64;
+    let mut cached_tokens = 0u64;
+    for _ in 0..8 {
+        let request_body = serde_json::json!({"model":config.model,"max_tokens":8192,"system":system,"messages":messages,"tools":[anthropic_finalize_tool()]});
+        let response = client.post(&url).header("x-api-key",&config.api_key).header("anthropic-version","2023-06-01").json(&request_body).send().map_err(|e|format!("Anthropic request failed: {e}"))?;
+        let status = response.status();
+        let body: serde_json::Value = response.json().map_err(|e|format!("Invalid Anthropic response ({status}): {e}"))?;
+        if !status.is_success() { return Err(body["error"]["message"].as_str().unwrap_or("Anthropic API request failed").to_string()); }
+        total_tokens += body["usage"]["input_tokens"].as_u64().unwrap_or(0) + body["usage"]["output_tokens"].as_u64().unwrap_or(0);
+        cached_tokens += body["usage"]["cache_read_input_tokens"].as_u64().unwrap_or(0);
+        let blocks = body["content"].as_array().cloned().unwrap_or_default();
+        if let Some(tool) = blocks.iter().find(|b|b["type"].as_str()==Some("tool_use") && b["name"].as_str()==Some("finalize_work")) {
+            let report = parse_finalize_work(&tool["input"])?;
+            let mut completed = history.to_vec(); completed.push(("assistant".into(),report.clone()));
+            let _ = crate::summarizer::update_memory(&completed);
+            return Ok((report,total_tokens,cached_tokens));
+        }
+        let answer = blocks.iter().filter(|b|b["type"].as_str()==Some("text")).filter_map(|b|b["text"].as_str()).collect::<Vec<_>>().join("\n");
+        if let Some((before,prompt,options,after)) = parse_question_marker(&answer) {
+            if !before.trim().is_empty() { messages.push(serde_json::json!({"role":"assistant","content":before.trim()})); }
+            let (answer_tx,answer_rx)=std::sync::mpsc::channel();
+            ui_tx.send(Reply::Question{prompt:prompt.clone(),options:options.clone(),answer_tx}).map_err(|_|"Could not display the agent question".to_string())?;
+            let user_answer=answer_rx.recv().map_err(|_|"Question response was cancelled".to_string())?;
+            messages.push(serde_json::json!({"role":"assistant","content":format!("Question: {prompt}\nOptions: {}",options.join(" | "))}));
+            messages.push(serde_json::json!({"role":"user","content":user_answer}));
+            if !after.trim().is_empty(){messages.push(serde_json::json!({"role":"assistant","content":after.trim()}));}
+            continue;
+        }
+        if !answer.trim().is_empty() {
+            let mut completed=history.to_vec(); completed.push(("assistant".into(),answer.clone()));
+            let _=crate::summarizer::update_memory(&completed);
+            return Ok((answer,total_tokens,cached_tokens));
+        }
+        return Err("Anthropic returned neither text nor a finalize_work tool call.".into());
+    }
+    Err("Agent reached the question limit for one request.".into())
 }
