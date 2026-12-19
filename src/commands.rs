@@ -11,7 +11,7 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
             app.open_provider_picker();
             true
         }
-        "/models" => {
+        "/model" | "/models" => {
             if !app.config.provider.is_empty() && !app.config.api_key.is_empty() {
                 app.fetch_provider_models();
             } else {
