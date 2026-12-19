@@ -22,6 +22,7 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
             }
             true
         }
+        "/systempromt" => { app.open_system_prompt_editor(); true }
         "/system" => {
             let path = crate::system_prompt::prompt_path();
             let detail = match crate::system_prompt::load_prompt() {
@@ -43,7 +44,7 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
         "/help" => {
             app.messages.push(Message {
                 role: "assistant".into(),
-                content: "Commands: /project, /pastsession, /newsession, /stat, /provider, /models, /system, /clear, /help, /quit".into(),
+                content: "Commands: /project, /pastsession, /newsession, /stat, /provider, /models, /systempromt, /system, /clear, /help, /quit".into(),
             });
             true
         }
