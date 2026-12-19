@@ -227,7 +227,7 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
     frame.render_widget(Paragraph::new(stats).block(Block::default().borders(Borders::ALL).title(" usage ")), cols[1]);
 }
 pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
-    let commands = [("/project", "Open or create a project folder"), ("/pastsession", "Browse saved conversations"), ("/newsession", "Save this conversation and start another"), ("/stat", "Show yearly AI token usage"), ("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/system", "Show project instruction file status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy CLI")];
+    let commands = [("/project", "Open or create a project folder"), ("/pastsession", "Browse saved conversations"), ("/newsession", "Save this conversation and start another"), ("/stat", "Show yearly AI token usage"), ("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/system", "Show active mode prompt file status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy CLI")];
     let query = app.input.to_lowercase();
     let matches: Vec<_> = commands.iter().filter(|(command, _)| command.starts_with(&query)).collect();
     if matches.is_empty() { return; }
