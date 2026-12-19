@@ -101,3 +101,27 @@ pub(crate) fn load_session(path: &Path) -> io::Result<SessionData> {
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or_default();
     Ok(SessionData { title, updated_at, messages })
 }
+
+fn registry_path() -> PathBuf {
+    dirs::data_local_dir().or_else(dirs::config_dir).unwrap_or_else(|| PathBuf::from("."))
+        .join("lazy-cli").join("projects.json")
+}
+
+pub(crate) fn list_projects() -> Vec<PathBuf> {
+    fs::read_to_string(registry_path()).ok()
+        .and_then(|raw| serde_json::from_str::<Vec<PathBuf>>(&raw).ok())
+        .unwrap_or_default()
+}
+
+pub(crate) fn register_project(path: &Path) -> io::Result<()> {
+    let mut projects = list_projects();
+    if !projects.iter().any(|entry| entry == path) { projects.push(path.to_path_buf()); }
+    let registry = registry_path();
+    if let Some(parent) = registry.parent() { fs::create_dir_all(parent)?; }
+    fs::write(registry, serde_json::to_vec_pretty(&projects).map_err(io::Error::other)?)
+}
+
+pub(crate) fn create_project(path: &Path) -> io::Result<()> {
+    fs::create_dir_all(path)?;
+    register_project(path)
+}
