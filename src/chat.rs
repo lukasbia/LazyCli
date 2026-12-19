@@ -156,7 +156,7 @@ fn parse_finalize_work(arguments: &serde_json::Value) -> Result<String, String> 
     let build = parsed["build"].as_str().unwrap_or("Not run.");
     let remaining = string_array(&parsed["remaining_work"]);
 
-    let mut report = format!("## Work completed\n\n{summary}\n\n## Files changed\n");
+    let mut report = format!("lazyagent^~^;\n\n## Work completed\n\n{summary}\n\n## Files changed\n");
     if files.is_empty() {
         report.push_str("- None reported\n");
     } else {
