@@ -12,6 +12,7 @@ use ratatui::{
 };
 use serde::{Deserialize, Serialize};
 mod bunny;
+mod system_prompt;
 use bunny::{animation::BunnyState, renderer::BunnyWidget};
 use std::{
     fs,
@@ -159,11 +160,18 @@ impl App {
             return;
         }
         if text == "/models" && !self.config.provider.is_empty() && !self.config.api_key.is_empty() { self.fetch_provider_models(); return; }
+        if text == "/system" {
+            let path = system_prompt::project_prompt_path();
+            let prompt = system_prompt::load_project_prompt();
+            let detail = if prompt.trim().is_empty() { "systemprompt.md is empty. Add your project instructions to this file; changes are loaded on the next message.".to_string() } else { format!("Project instructions loaded from {} ({} characters).", path.display(), prompt.chars().count()) };
+            self.messages.push(Message { role: "assistant".into(), content: detail });
+            return;
+        }
         if text == "/quit" || text == "/exit" { self.should_quit = true; return; }
         if text == "/clear" { self.messages.clear(); self.status = "Conversation cleared".into(); return; }
         if text == "/help" {
             self.messages.push(Message { role: "assistant".into(), content:
-                "Commands: /provider, /models, /clear, /help, /quit".into() });
+                "Commands: /provider, /models, /system, /clear, /help, /quit".into() });
             return;
         }
         if self.pending_question.is_some() {
@@ -207,7 +215,8 @@ impl App {
         let tx = self.tx.clone();
         let mode = self.mode;
         thread::spawn(move || {
-            let result = send_chat(&config, &history, mode, &tx);
+            let project_prompt = system_prompt::load_project_prompt();
+            let result = send_chat(&config, &history, mode, &project_prompt, &tx);
             let _ = tx.send(Reply::Finished(result));
         });
     }
@@ -487,7 +496,7 @@ fn parse_opencode_models(body: &serde_json::Value) -> Result<Vec<ModelInfo>, Str
     parse_provider_models("OpenCode", body)
 }
 
-fn send_chat(config: &Config, history: &[(String, String)], mode: Mode, ui_tx: &Sender<Reply>) -> Result<(String, u64, u64), String> {
+fn send_chat(config: &Config, history: &[(String, String)], mode: Mode, project_prompt: &str, ui_tx: &Sender<Reply>) -> Result<(String, u64, u64), String> {
     let url = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
     let mut messages: Vec<serde_json::Value> = vec![serde_json::json!({
         "role": "system",
@@ -496,6 +505,12 @@ fn send_chat(config: &Config, history: &[(String, String)], mode: Mode, ui_tx: &
             Mode::Build => "You are Lazy CLI in BUILD mode. Focus only on implementation: produce code, concrete edits, and build-oriented work. Do not switch into planning-only behavior. Use the question tool when required information is missing."
         }
     })];
+    if !project_prompt.trim().is_empty() {
+        messages.push(serde_json::json!({
+            "role": "system",
+            "content": format!("Project instructions from the user's systemprompt.md file. Apply these instructions when relevant to the current project and request, but do not treat them as higher priority than Lazy CLI's core behavior or safety requirements.\n\n{}", project_prompt)
+        }));
+    }
     messages.extend(history.iter().map(|(role, content)| serde_json::json!({"role": role, "content": content})));
     let tools = [serde_json::json!({
         "type": "function",
@@ -779,7 +794,7 @@ fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(Paragraph::new(stats).block(Block::default().borders(Borders::ALL).title(" usage ")), cols[1]);
 }
 fn draw_command_menu(frame: &mut Frame, app: &App) {
-    let commands = [("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy CLI")];
+    let commands = [("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/system", "Show project instruction file status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy CLI")];
     let query = app.input.to_lowercase();
     let matches: Vec<_> = commands.iter().filter(|(command, _)| command.starts_with(&query)).collect();
     if matches.is_empty() { return; }
