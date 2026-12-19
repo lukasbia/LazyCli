@@ -2,42 +2,27 @@ use crate::{system_prompt, Config, Reply};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-fn finalize_work_tool() -> serde_json::Value {\n    serde_json::json!({
-    "type": "function",
-    "function": {
-        "name": "finalize_work",
-        "description": "Finish the current task and return the final user-facing report. Call this only when the requested work is complete or you must stop because it cannot be completed. Do not call it just to pause for a normal clarification question.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "summary": {
-                    "type": "string",
-                    "description": "Concise summary of what was completed or why work stopped."
+fn finalize_work_tool() -> serde_json::Value {
+    serde_json::json!({
+        "type": "function",
+        "function": {
+            "name": "finalize_work",
+            "description": "Finish the current task and return the final user-facing report. Call this only when the requested work is complete or you must stop because it cannot be completed. Do not call it just to pause for a normal clarification question.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "summary": {"type": "string", "description": "Concise description of completed work or the blocker."},
+                    "files_changed": {"type": "array", "items": {"type": "string"}, "description": "Files created, modified, or deleted."},
+                    "tests": {"type": "string", "description": "Tests actually run and their result, or Not run."},
+                    "build": {"type": "string", "description": "Build actually performed and its result, or Not run."},
+                    "remaining_work": {"type": "array", "items": {"type": "string"}, "description": "Unfinished work or blockers."}
                 },
-                "files_changed": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "description": "Repository files created, modified, or deleted. Use an empty array if none."
-                },
-                "tests": {
-                    "type": "string",
-                    "description": "Tests actually run and their exact result, or explicitly say not run."
-                },
-                "build": {
-                    "type": "string",
-                    "description": "Compilation/build actually performed and its exact result, or explicitly say not run."
-                },
-                "remaining_work": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "description": "Important unfinished items or blockers. Use an empty array if none."
-                }
-            },
-            "required": ["summary", "files_changed", "tests", "build", "remaining_work"],
-            "additionalProperties": false
+                "required": ["summary", "files_changed", "tests", "build", "remaining_work"],
+                "additionalProperties": false
+            }
         }
-    }
-});
+    })
+}
 
 pub(crate) fn send_chat(
     config: &Config,
