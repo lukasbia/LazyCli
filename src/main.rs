@@ -687,7 +687,7 @@ mod tests {
         let text = rendered.iter().map(|line| line.to_string()).collect::<Vec<_>>().join("\n");
         assert!(text.contains("You"));
         assert!(text.contains("hello"));
-        assert!(text.contains("Lazy CLI"));
+        assert!(text.contains("Lazy Agent"));
         assert!(text.contains("API response"));
     }
 
