@@ -29,7 +29,7 @@ use std::{
     path::PathBuf,
     sync::mpsc::{self, Receiver, Sender},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -119,6 +119,8 @@ pub(crate) struct App {
     pub(crate) setup_values: [String; 4],
     pub(crate) busy: bool,
     pub(crate) pending_question: Option<PendingQuestion>,
+    pub(crate) pending_continue: bool,
+    pub(crate) continue_deadline: Option<Instant>,
     pub(crate) question_answer_tx: Option<Sender<String>>,
     pub(crate) custom_answer_mode: bool,
     pub(crate) question_row_rects: Vec<Rect>,
@@ -161,7 +163,7 @@ impl App {
         ];
         let (tx, rx) = mpsc::channel();
         Self { config, messages: vec![], logs: vec!["Bunny is resting.".into()], input: String::new(), setup, setup_field: 0,
-            setup_values, busy: false, pending_question: None, question_answer_tx: None, custom_answer_mode: false, question_row_rects: Vec::new(),
+            setup_values, busy: false, pending_question: None, pending_continue: false, continue_deadline: None, question_answer_tx: None, custom_answer_mode: false, question_row_rects: Vec::new(),
             provider_picker: false, provider_key_modal: false, model_picker: false, models: Vec::new(), model_selected: 0, model_row_rects: Vec::new(), provider_selected: 0, provider_key_input: String::new(), provider_row_rects: Vec::new(),
             status: "Ready".into(), tokens: 0, cached: 0,
             tx, rx, tick: 0, should_quit: false,
@@ -171,7 +173,9 @@ impl App {
     }
     fn submit(&mut self) {
         let text = self.input.trim().to_string();
-        if text.is_empty() || self.busy { return; }
+        if self.busy { return; }
+        let text = if text.is_empty() && self.pending_continue { "continue working".to_string() } else { text };
+        if text.is_empty() { return; }
         self.input.clear();
         if commands::handle(self, &text) { return; }
         if self.pending_question.is_some() {
@@ -189,6 +193,8 @@ impl App {
             self.messages.push(Message { role: "user".into(), content: answer.clone() });
             self.persist_current_session();
             self.pending_question = None;
+            self.pending_continue = false;
+            self.continue_deadline = None;
             self.input.clear();
             self.busy = true;
             self.status = "Thinking".into();
@@ -196,8 +202,7 @@ impl App {
             return;
         }
         self.messages.push(Message { role: "user".into(), content: text.clone() });
-        self.persist_current_session();
-        self.logs.push("Message sent.".into());
+        self.persist_current_session();        self.logs.push("Message sent.".into());
         if self.config.api_key.is_empty() {
             self.messages.push(Message { role: "assistant".into(), content:
                 "No API key configured. Type / or run /provider to connect a provider.".into() });
@@ -300,7 +305,12 @@ impl App {
                     self.logs.push("Agent asked a question.".into());
                     let transcript = format!("Question: {}\n{}", prompt, options.iter().enumerate().map(|(i, option)| format!("{}. {}", i + 1, option)).collect::<Vec<_>>().join("\n"));
                     self.messages.push(Message { role: "assistant".into(), content: transcript });
+                    let is_continue = prompt.to_lowercase().contains("continue")
+                        || options.iter().any(|option| option.to_lowercase().contains("continue"));
                     self.pending_question = Some(PendingQuestion { prompt, options });
+                    self.pending_continue = is_continue;
+                    self.continue_deadline = if is_continue { Some(Instant::now() + Duration::from_secs(10)) } else { None };
+                    if is_continue { self.status = "Press Enter to continue · automatic in 10 seconds".into(); }
                     self.question_answer_tx = Some(answer_tx);
                     self.custom_answer_mode = false;
                 }
@@ -319,6 +329,8 @@ impl App {
                 Reply::Finished(result) => {
                     self.busy = false;
                     self.pending_question = None;
+                    self.pending_continue = false;
+                    self.continue_deadline = None;
                     self.question_answer_tx = None;
                     self.custom_answer_mode = false;
                     match result {
@@ -396,8 +408,7 @@ impl App {
             Err(error) => self.status = format!("Could not open project folder: {error}"),
         }
     }
-    pub(crate) fn load_selected_session(&mut self) {
-        let Some(entry) = self.session_list.get(self.session_selected) else { return; };
+    pub(crate) fn load_selected_session(&mut self) {        let Some(entry) = self.session_list.get(self.session_selected) else { return; };
         match sessions::load_session(&entry.path) {
             Ok(data) => { self.messages = data.messages; self.session_picker = false; self.status = format!("Loaded conversation: {}", data.title); self.logs.push(format!("Conversation loaded: {}", data.title)); }
             Err(error) => self.status = format!("Could not load conversation: {error}"),
@@ -461,6 +472,10 @@ fn run(app: &mut App) -> io::Result<()> {
     let result = loop {
         app.tick = app.tick.wrapping_add(1);
         app.poll_reply();
+        if app.pending_continue && !app.busy && app.continue_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            app.input = "continue working".into();
+            app.submit();
+        }
         terminal.draw(|f| draw(f, app))?;
         if app.should_quit { break Ok(()); }
         if event::poll(Duration::from_millis(100))? {
@@ -596,8 +611,7 @@ mod tests {
 
     #[test]
     fn provider_presets_are_complete_and_unique() {
-        for (index, provider) in PROVIDERS.iter().enumerate() {
-            assert!(!provider.name.trim().is_empty());
+        for (index, provider) in PROVIDERS.iter().enumerate() {            assert!(!provider.name.trim().is_empty());
             assert!(provider.base_url.starts_with("https://"));
             assert!(!provider.model.trim().is_empty());
             assert!(!PROVIDERS[..index].iter().any(|other| other.name == provider.name));
