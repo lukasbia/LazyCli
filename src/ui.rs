@@ -214,7 +214,7 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
 
 }
 pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
-    let commands = [("/project", "Open or create a project folder"), ("/pastsession", "Browse saved conversations"), ("/newsession", "Save this conversation and start another"), ("/stat", "Show yearly AI token usage"), ("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/systempromt", "Edit the main system prompt") ,("/system", "Show the main system prompt status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy Agent")];
+    let commands = [("/project", "Open or create a project folder"), ("/pastsession", "Browse saved conversations"), ("/newsession", "Save this conversation and start another"), ("/stat", "Show yearly AI token usage"), ("/provider", "Choose a provider and enter its API key"), ("/model", "Show this provider’s available models"), ("/systempromt", "Edit the main system prompt") ,("/system", "Show the main system prompt status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy Agent")];
     let query = app.input.to_lowercase();
     let matches: Vec<_> = commands.iter().filter(|(command, _)| command.starts_with(&query)).collect();
     if matches.is_empty() { return; }
@@ -251,7 +251,7 @@ pub(crate) fn draw_system_prompt_editor(frame: &mut Frame, app: &App) {
 pub(crate) fn draw_model_picker(frame: &mut Frame, app: &mut App) {
     let area = centered_rect(72, 76, frame.area());
     frame.render_widget(Clear, area);
-    let block = Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)).title(format!(" {} models · Chat Completions ", app.config.provider));
+    let block = Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)).title(format!(" {} models ", app.config.provider));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let visible = inner.height.saturating_sub(2) as usize;
