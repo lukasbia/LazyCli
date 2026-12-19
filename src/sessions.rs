@@ -17,7 +17,7 @@ pub(crate) struct SessionEntry {
 
 pub(crate) fn archive_root() -> PathBuf {
     dirs::data_local_dir().or_else(dirs::data_dir).unwrap_or_else(|| PathBuf::from("."))
-        .join("LazyAgent conversation")
+        .join("lazyagent conversation").join("conversation pack")
 }
 
 fn safe_name(value: &str) -> String {
@@ -66,7 +66,7 @@ pub(crate) fn list_sessions() -> Vec<SessionEntry> {
             let path = entry.path();
             let transcript_path = path.join("conversation.md");
             let metadata = fs::metadata(&transcript_path).ok()?;
-            let raw = fs::read_to_string(&transcript_path).ok()?;
+            fs::read_to_string(&transcript_path).ok()?;
             let title = entry.file_name().to_string_lossy().to_string();
             let updated_at = metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis();
             let title = title.splitn(2, "--").last().unwrap_or(&title).replace('-', " ");
