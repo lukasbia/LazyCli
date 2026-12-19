@@ -40,7 +40,7 @@ pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
         .wrap(Wrap { trim: true }), brand[2]);
     let room = Layout::default().direction(Direction::Vertical)
         .constraints([Constraint::Length(1), Constraint::Length(1), Constraint::Length(1), Constraint::Min(1)]).split(columns[1]);
-    frame.render_widget(Paragraph::new(format!("{} · Shift+Tab to switch", app.mode.label()))
+    frame.render_widget(Paragraph::new("Lazy CLI")
         .style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD)), room[0]);
     let progress_title = if app.busy { "thinking · progress not provided by model" }
         else if app.pending_question.is_some() { "waiting for your answer" }
