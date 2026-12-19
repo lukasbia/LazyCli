@@ -16,10 +16,7 @@ const MAX_INPUT_CHARS: usize = 5_000;
 
 static MODEL: OnceLock<Mutex<Option<LlamaModel>>> = OnceLock::new();
 
-fn root() -> PathBuf {
-    dirs::data_local_dir().or_else(dirs::config_dir).unwrap_or_else(|| PathBuf::from("."))
-        .join("lazy-cli").join("summarizer")
-}
+fn root() -> PathBuf { crate::storage::summarizer_dir() }
 
 fn model_path() -> PathBuf {
     root().join("model").join(MODEL_FILE)
