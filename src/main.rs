@@ -572,7 +572,13 @@ fn run(app: &mut App) -> io::Result<()> {
                     }
                 }
                 Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
-                    if app.pending_question.is_some() {
+                    if app.conversation_button_rect.width > 0
+                        && mouse.column >= app.conversation_button_rect.x
+                        && mouse.column < app.conversation_button_rect.right()
+                        && mouse.row >= app.conversation_button_rect.y
+                        && mouse.row < app.conversation_button_rect.bottom() {
+                        app.open_session_picker();
+                    } else if app.pending_question.is_some() {
                         if let Some(index) = app.question_row_rects.iter().position(|r| mouse.column >= r.x && mouse.column < r.right() && mouse.row >= r.y && mouse.row < r.bottom()) {
                             let option_count = app.pending_question.as_ref().map_or(0, |q| q.options.len());
                             if index < option_count {
