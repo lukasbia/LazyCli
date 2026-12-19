@@ -97,18 +97,45 @@ pub(crate) fn fetch_provider_models(provider: &str, base_url: &str, api_key: &st
         return parse_provider_models(provider, &serde_json::json!({ "models": all_models }));
     }
 
-    let response = client.get(&url).bearer_auth(api_key).send()
-        .map_err(|e| format!("{provider} model-list request failed: {e}"))?;
-    let status = response.status();
-    let body: serde_json::Value = response.json()
-        .map_err(|e| format!("Invalid {provider} model-list response ({status}): {e}"))?;
-    if !status.is_success() {
-        let message = body["error"]["message"].as_str()
-            .or_else(|| body["message"].as_str())
-            .unwrap_or("provider rejected the model-list request");
-        return Err(format!("{provider} HTTP {status}: {message}"));
+    // OpenAI-compatible catalogs may paginate with has_more/last_id. Fetch
+    // every page instead of silently showing only the first page.
+    let mut next_after: Option<String> = None;
+    let mut all_models = Vec::new();
+    loop {
+        let mut request = client.get(&url).bearer_auth(api_key);
+        if let Some(cursor) = next_after.as_deref() {
+            request = request.query(&[("after", cursor)]);
+        }
+        let response = request.send()
+            .map_err(|e| format!("{provider} model-list request failed: {e}"))?;
+        let status = response.status();
+        let body: serde_json::Value = response.json()
+            .map_err(|e| format!("Invalid {provider} model-list response ({status}): {e}"))?;
+        if !status.is_success() {
+            let message = body["error"]["message"].as_str()
+                .or_else(|| body["message"].as_str())
+                .unwrap_or("provider rejected the model-list request");
+            return Err(format!("{provider} HTTP {status}: {message}"));
+        }
+        let page = body["data"].as_array()
+            .or_else(|| body["models"].as_array())
+            .ok_or_else(|| format!("{provider} model list did not contain a data/models array"))?;
+        let last_id = page.last()
+            .and_then(|item| item["id"].as_str().or_else(|| item["name"].as_str()))
+            .map(str::to_owned);
+        all_models.extend(page.iter().cloned());
+        if body["has_more"].as_bool() != Some(true) {
+            break;
+        }
+        let Some(cursor) = body["last_id"].as_str().map(str::to_owned).or(last_id) else {
+            break;
+        };
+        if next_after.as_deref() == Some(cursor.as_str()) {
+            break;
+        }
+        next_after = Some(cursor);
     }
-    parse_provider_models(provider, &body)
+    parse_provider_models(provider, &serde_json::json!({ "data": all_models }))
 }
 
 pub(crate) fn parse_provider_models(provider: &str, body: &serde_json::Value) -> Result<Vec<ModelInfo>, String> {
@@ -173,7 +200,13 @@ pub(crate) fn gemini_free_model(id: &str) -> bool {
 
 pub(crate) fn is_chat_model(provider: &str, id: &str, item: &serde_json::Value) -> bool {
     if provider == "OpenCode" {
-        return item["api"].as_object().is_some_and(|api| api.contains_key("chat-completions"));
+        // OpenCode's catalog includes models exposed through several API
+        // adapters. Keep entries unless the catalog explicitly rules out
+        // Chat Completions; missing adapter metadata is not a reason to hide it.
+        return item["api"].as_object().is_none_or(|api| {
+            api.contains_key("chat-completions")
+                || api.contains_key("openai-completions")
+        });
     }
     if provider == "Mistral" {
         return item["job"].as_str().is_none_or(|job| job == "chat");
@@ -194,7 +227,7 @@ pub(crate) fn is_chat_model(provider: &str, id: &str, item: &serde_json::Value) 
             && !id.contains("embed") && !id.contains("rerank") && !id.contains("moderation");
     }
     let lower = id.to_ascii_lowercase();
-    !["embed", "rerank", "whisper", "transcribe", "speech", "tts", "audio", "image", "moderation", "guard", "safety"]
+    !["embedding", "embed-", "-embed", "rerank", "whisper", "transcribe", "speech", "tts", "moderation", "guard", "safety"]
         .iter().any(|part| lower.contains(part))
 }
 
