@@ -178,16 +178,29 @@ pub(crate) fn conversation_lines(messages: &[Message], busy: bool) -> Vec<Line<'
     lines
 }
 
+pub(crate) fn conversation_max_scroll(messages: &[Message], busy: bool, area: Rect) -> u16 {
+    let lines = conversation_lines(messages, busy);
+    let inner_width = area.width.saturating_sub(2).max(1) as usize;
+    let inner_height = area.height.saturating_sub(2) as usize;
+    let visual_height: usize = lines.iter().map(|line| {
+        let width = line.width().max(1);
+        width.div_ceil(inner_width).max(1)
+    }).sum();
+    visual_height.saturating_sub(inner_height).min(u16::MAX as usize) as u16
+}
+
 pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
+    app.conversation_rect = area;
     app.question_row_rects.clear();
     let lines = conversation_lines(&app.messages, app.busy);
     if let Some(question) = &app.pending_question {
         let panel_height = (question.options.len() as u16 + 4).clamp(5, 13);
         let qrows = Layout::default().direction(Direction::Vertical).constraints([Constraint::Min(3), Constraint::Length(panel_height)]).split(area);
-        let visible_height = qrows[0].height as usize;
-        let scroll = lines.len().saturating_sub(visible_height) as u16;
+        let max_scroll = conversation_max_scroll(&app.messages, app.busy, qrows[0]);
+        let scroll = app.conversation_scroll.unwrap_or(max_scroll).min(max_scroll);
+        if let Some(offset) = app.conversation_scroll.as_mut() { *offset = (*offset).min(max_scroll); }
         let chat = Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }).scroll((scroll, 0))
-            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" conversation "));
+            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" conversation · mouse wheel / PgUp PgDn "));
         frame.render_widget(chat, qrows[0]);
         let question_block = Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)).title(format!(" Question: {} ", question.prompt));
         let question_inner = question_block.inner(qrows[1]);
@@ -205,10 +218,11 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
         }
         frame.render_widget(Paragraph::new(Text::from(choices)).wrap(Wrap { trim: false }), question_inner);
     } else {
-        let visible_height = area.height as usize;
-        let scroll = lines.len().saturating_sub(visible_height) as u16;
+        let max_scroll = conversation_max_scroll(&app.messages, app.busy, area);
+        let scroll = app.conversation_scroll.unwrap_or(max_scroll).min(max_scroll);
+        if let Some(offset) = app.conversation_scroll.as_mut() { *offset = (*offset).min(max_scroll); }
         let chat = Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }).scroll((scroll, 0))
-            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" conversation "));
+            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" conversation · mouse wheel / PgUp PgDn "));
         frame.render_widget(chat, area);
     }
 
