@@ -24,10 +24,10 @@ use bunny::{animation::BunnyState, renderer::BunnyWidget};
 use std::{
     fs,
     io,
-    pub(crate) path::PathBuf,
-    pub(crate) sync::mpsc::{self, Receiver, Sender},
+    path::PathBuf,
+    sync::mpsc::{self, Receiver, Sender},
     thread,
-    pub(crate) time::Duration,
+    time::Duration,
 };
 
 #[derive(Clone, Serialize, Deserialize)]
