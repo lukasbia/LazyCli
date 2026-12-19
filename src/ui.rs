@@ -19,7 +19,9 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
         draw_conversation(frame, rows[1], app);
     }
     draw_input(frame, rows[2], app);
-    if app.model_picker { draw_model_picker(frame, app); }
+    if app.project_picker { draw_project_picker(frame, app); }
+    else if app.session_picker { draw_session_picker(frame, app); }
+    else if app.model_picker { draw_model_picker(frame, app); }
     else if app.provider_picker || app.provider_key_modal {
         draw_provider_overlay(frame, app);
     } else if app.input.starts_with('/') && app.pending_question.is_none() {
@@ -203,7 +205,7 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(Paragraph::new(stats).block(Block::default().borders(Borders::ALL).title(" usage ")), cols[1]);
 }
 pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
-    let commands = [("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/system", "Show project instruction file status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy CLI")];
+    let commands = [("/project", "Open or create a project folder"), ("/pastsession", "Browse saved conversations"), ("/newsession", "Save this conversation and start another"), ("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/system", "Show project instruction file status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy CLI")];
     let query = app.input.to_lowercase();
     let matches: Vec<_> = commands.iter().filter(|(command, _)| command.starts_with(&query)).collect();
     if matches.is_empty() { return; }
@@ -370,4 +372,45 @@ pub(crate) fn draw_setup(frame: &mut Frame, area: Rect, app: &App) {
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled("API keys are saved in your user config with restricted file permissions.", Style::default().fg(Color::DarkGray))));
     frame.render_widget(Paragraph::new(Text::from(lines)).block(Block::default().borders(Borders::ALL).title(" setup ")).wrap(Wrap { trim: false }), area);
+}
+
+pub(crate) fn draw_project_picker(frame: &mut Frame, app: &App) {
+    let area = centered_rect(72, 64, frame.area());
+    frame.render_widget(Clear, area);
+    let block = Block::default().borders(Borders::ALL).title(" project · open or create folder ");
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let mut lines = vec![Line::from(Span::styled("Recent projects", Style::default().add_modifier(Modifier::BOLD)))];
+    if app.project_list.is_empty() { lines.push(Line::from(Span::styled("No saved projects yet.", Style::default().fg(Color::DarkGray)))); }
+    for (i, path) in app.project_list.iter().enumerate() {
+        let marker = if i == app.project_selected { "›" } else { " " };
+        lines.push(Line::from(format!("{marker} {}", path.display())));
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled("Folder path (type to create or enter):", Style::default().fg(Color::DarkGray))));
+    lines.push(Line::from(app.project_input.as_str()));
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled("↑/↓ select recent   type path   Enter open/create   Esc close", Style::default().fg(Color::DarkGray))));
+    frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+}
+
+pub(crate) fn draw_session_picker(frame: &mut Frame, app: &App) {
+    let area = centered_rect(72, 64, frame.area());
+    frame.render_widget(Clear, area);
+    let title = app.project_path.as_ref().map(|p| format!(" past conversations · {} ", p.display())).unwrap_or_else(|| " past conversations ".into());
+    let block = Block::default().borders(Borders::ALL).title(title);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let mut lines = Vec::new();
+    if app.session_list.is_empty() {
+        lines.push(Line::from(Span::styled("No saved conversations in this project.", Style::default().fg(Color::DarkGray))));
+    } else {
+        for (i, session) in app.session_list.iter().enumerate() {
+            let marker = if i == app.session_selected { "›" } else { " " };
+            lines.push(Line::from(format!("{marker} {}", session.title)));
+        }
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled("↑/↓ select   Enter load   Esc close", Style::default().fg(Color::DarkGray))));
+    frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
 }
