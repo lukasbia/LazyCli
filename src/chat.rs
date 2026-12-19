@@ -2,6 +2,38 @@ use crate::{system_prompt, Config, Reply};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
+fn provider_error(provider: &str, status: reqwest::StatusCode, headers: &reqwest::header::HeaderMap, body: &serde_json::Value) -> String {
+    let message = body["error"]["message"].as_str()
+        .or_else(|| body["message"].as_str())
+        .or_else(|| body["error"].as_str())
+        .unwrap_or("Provider returned an error");
+    let error_type = body["error"]["type"].as_str()
+        .or_else(|| body["error"]["code"].as_str())
+        .or_else(|| body["type"].as_str());
+    let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+    let mut details = Vec::new();
+    if let Some(value) = header("retry-after") { details.push(format!("Retry-After: {value}")); }
+    for name in [
+        "x-ratelimit-remaining-requests",
+        "x-ratelimit-reset-requests",
+        "x-ratelimit-remaining-tokens",
+        "x-ratelimit-reset-tokens",
+        "anthropic-ratelimit-requests-remaining",
+        "anthropic-ratelimit-requests-reset",
+        "anthropic-ratelimit-tokens-remaining",
+        "anthropic-ratelimit-tokens-reset",
+    ] {
+        if let Some(value) = header(name) { details.push(format!("{name}: {value}")); }
+    }
+    let kind = error_type.map(|value| format!(" ({value})")).unwrap_or_default();
+    let extra = if details.is_empty() { String::new() } else { format!("\n{}", details.join(" · ")) };
+    if status.as_u16() == 429 {
+        format!("{provider} HTTP 429{kind}: {message}. The provider rejected this request due to a rate or quota limit; LazyAgent did not automatically retry it.{extra}")
+    } else {
+        format!("{provider} HTTP {status}{kind}: {message}{extra}")
+    }
+}
+
 fn finalize_work_tool() -> serde_json::Value {
     serde_json::json!({
         "type": "function",
@@ -71,14 +103,12 @@ pub(crate) fn send_chat(
             .send()
             .map_err(|error| error.to_string())?;
         let status = response.status();
+        let headers = response.headers().clone();
         let body: serde_json::Value = response
             .json()
-            .map_err(|error| format!("Invalid response ({status}): {error}"))?;
+            .map_err(|error| format!("Invalid {provider} response ({status}): {error}"))?;
         if !status.is_success() {
-            return Err(body["error"]["message"]
-                .as_str()
-                .unwrap_or("Provider returned an error")
-                .to_string());
+            return Err(provider_error(&config.provider, status, &headers, &body));
         }
 
         total_tokens += body["usage"]["total_tokens"].as_u64().unwrap_or(0);
@@ -271,8 +301,9 @@ fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Se
         let request_body = serde_json::json!({"model":config.model,"max_tokens":8192,"system":system,"messages":messages});
         let response = client.post(&url).header("x-api-key",&config.api_key).header("anthropic-version","2023-06-01").json(&request_body).send().map_err(|e|format!("Anthropic request failed: {e}"))?;
         let status = response.status();
+        let headers = response.headers().clone();
         let body: serde_json::Value = response.json().map_err(|e|format!("Invalid Anthropic response ({status}): {e}"))?;
-        if !status.is_success() { return Err(body["error"]["message"].as_str().unwrap_or("Anthropic API request failed").to_string()); }
+        if !status.is_success() { return Err(provider_error("Anthropic", status, &headers, &body)); }
         total_tokens += body["usage"]["input_tokens"].as_u64().unwrap_or(0) + body["usage"]["output_tokens"].as_u64().unwrap_or(0);
         cached_tokens += body["usage"]["cache_read_input_tokens"].as_u64().unwrap_or(0);
         let blocks = body["content"].as_array().cloned().unwrap_or_default();
