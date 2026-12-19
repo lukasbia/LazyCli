@@ -24,12 +24,10 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
             true
         }
         "/system" => {
-            let path = system_prompt::project_prompt_path();
-            let prompt = system_prompt::load_project_prompt();
-            let detail = if prompt.trim().is_empty() {
-                "systemprompt.md is empty. Add your project instructions to this file; changes are loaded on the next message.".to_string()
-            } else {
-                format!("Project instructions loaded from {} ({} characters).", path.display(), prompt.chars().count())
+            let path = system_prompt::mode_prompt_path(app.mode);
+            let detail = match system_prompt::load_mode_prompt(app.mode) {
+                Ok(prompt) => format!("{} mode prompt loaded from {} ({} characters).", app.mode.label(), path.display(), prompt.chars().count()),
+                Err(error) => error,
             };
             app.messages.push(Message { role: "assistant".into(), content: detail });
             true
