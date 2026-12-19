@@ -15,10 +15,7 @@ pub(crate) struct SessionEntry {
     pub(crate) updated_at: u128,
 }
 
-pub(crate) fn archive_root() -> PathBuf {
-    dirs::data_local_dir().or_else(dirs::data_dir).unwrap_or_else(|| PathBuf::from("."))
-        .join("lazyagent conversation").join("conversation pack")
-}
+pub(crate) fn archive_root() -> PathBuf { crate::storage::conversations_dir() }
 
 fn safe_name(value: &str) -> String {
     let cleaned = value.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else if c.is_whitespace() { '-' } else { '_' })
@@ -102,10 +99,7 @@ pub(crate) fn load_session(path: &Path) -> io::Result<SessionData> {
     Ok(SessionData { title, updated_at, messages })
 }
 
-fn registry_path() -> PathBuf {
-    dirs::data_local_dir().or_else(dirs::config_dir).unwrap_or_else(|| PathBuf::from("."))
-        .join("lazy-cli").join("projects.json")
-}
+fn registry_path() -> PathBuf { crate::storage::projects_path() }
 
 pub(crate) fn list_projects() -> Vec<PathBuf> {
     fs::read_to_string(registry_path()).ok()
