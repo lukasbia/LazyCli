@@ -124,7 +124,11 @@ fn markdown_lines(markdown: &str) -> Vec<Line<'static>> {
                 let style = *styles.last().unwrap_or(&Style::default().fg(Color::Gray));
                 for (index, part) in text.split('\n').enumerate() {
                     if index > 0 { flush(&mut current, &mut lines); }
-                    if !part.is_empty() { current.push(Span::styled(part.to_string(), style)); }
+                    if !part.is_empty() {
+                        let semantic = semantic_color(part);
+                        let part_style = if semantic == Color::Gray { style } else { style.fg(semantic) };
+                        current.push(Span::styled(part.to_string(), part_style));
+                    }
                 }
             }
             Event::Code(code) => current.push(Span::styled(code.to_string(), Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))),
@@ -210,7 +214,6 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
         Line::from(Span::styled(app.status.as_str(), Style::default().fg(Color::Gray))),
     ];
     frame.render_widget(Paragraph::new(stats).block(Block::default().borders(Borders::ALL).title(" usage ")), cols[1]);
-}
 }
 pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
     let commands = [("/project", "Open or create a project folder"), ("/pastsession", "Browse saved conversations"), ("/newsession", "Save this conversation and start another"), ("/stat", "Show yearly AI token usage"), ("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/system", "Show active mode prompt file status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy CLI")];
