@@ -1,9 +1,7 @@
 use std::{fs, path::PathBuf};
 
-/// The single user-editable system prompt, loaded from the launch directory.
-pub(crate) fn prompt_path() -> PathBuf {
-    std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")).join("systemprompt.md")
-}
+/// The user-editable system prompt is stored outside the installation directory.
+pub(crate) fn prompt_path() -> PathBuf { crate::storage::system_prompt_path() }
 
 /// Load the main system prompt. Missing or empty files are reported explicitly.
 pub(crate) fn load_prompt() -> Result<String, String> {
