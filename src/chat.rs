@@ -16,7 +16,7 @@ pub(crate) fn send_chat(
 
     // Refresh compact local memory before every main-agent request.
     // It supplements, but never replaces, the user's editable system prompt.
-    if let Ok(memory) = crate::summarizer::update_memory(history) {
+    if let Ok(memory) = crate::summarizer::load_memory() {
         if !memory.trim().is_empty() {
             messages.push(serde_json::json!({
                 "role": "system",
@@ -93,6 +93,11 @@ pub(crate) fn send_chat(
             }
             continue;
         }
+
+        // Summarize after the main AI has finished so the new work is included.
+        let mut completed_history = history.to_vec();
+        completed_history.push(("assistant".to_string(), answer.clone()));
+        let _ = crate::summarizer::update_memory(&completed_history);
 
         return Ok((answer, total_tokens, cached_tokens));
     }
