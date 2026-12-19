@@ -16,6 +16,7 @@ mod system_prompt;
 mod providers;
 mod chat;
 mod ui;
+mod commands;
 use providers::{fetch_provider_models, parse_provider_models, parse_opencode_models, perplexity_models, gemini_free_model};
 use chat::send_chat;
 use ui::{draw, semantic_color, conversation_lines};
@@ -161,25 +162,7 @@ impl App {
         let text = self.input.trim().to_string();
         if text.is_empty() || self.busy { return; }
         self.input.clear();
-        if (text.starts_with('/') && "/provider".starts_with(&text)) || text == "/provider" || text == "/setup" {
-            self.open_provider_picker();
-            return;
-        }
-        if text == "/models" && !self.config.provider.is_empty() && !self.config.api_key.is_empty() { self.fetch_provider_models(); return; }
-        if text == "/system" {
-            let path = system_prompt::project_prompt_path();
-            let prompt = system_prompt::load_project_prompt();
-            let detail = if prompt.trim().is_empty() { "systemprompt.md is empty. Add your project instructions to this file; changes are loaded on the next message.".to_string() } else { format!("Project instructions loaded from {} ({} characters).", path.display(), prompt.chars().count()) };
-            self.messages.push(Message { role: "assistant".into(), content: detail });
-            return;
-        }
-        if text == "/quit" || text == "/exit" { self.should_quit = true; return; }
-        if text == "/clear" { self.messages.clear(); self.status = "Conversation cleared".into(); return; }
-        if text == "/help" {
-            self.messages.push(Message { role: "assistant".into(), content:
-                "Commands: /provider, /models, /system, /clear, /help, /quit".into() });
-            return;
-        }
+        if commands::handle(self, &text) { return; }
         if self.pending_question.is_some() {
             if !self.custom_answer_mode {
                 if let Ok(number) = text.parse::<usize>() {
@@ -226,7 +209,7 @@ impl App {
             let _ = tx.send(Reply::Finished(result));
         });
     }
-    fn open_provider_picker(&mut self) {
+    pub(crate) fn open_provider_picker(&mut self) {
         self.provider_picker = true;
         self.provider_key_modal = false;
         self.provider_selected = 0;
@@ -264,7 +247,7 @@ impl App {
             Err(error) => self.status = format!("Could not save provider: {error}"),
         }
     }
-    fn fetch_provider_models(&mut self) {
+    pub(crate) fn fetch_provider_models(&mut self) {
         self.status = format!("Loading {} models…", self.config.provider);
         let tx = self.tx.clone();
         let key = self.config.api_key.clone();
