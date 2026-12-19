@@ -454,6 +454,8 @@ fn run(app: &mut App) -> io::Result<()> {
                 Event::Key(key) if key.kind == event::KeyEventKind::Press => {
                     if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
                         app.should_quit = true;
+                    } else if app.stats_open {
+                        if key.code == KeyCode::Esc || key.code == KeyCode::Enter { app.stats_open = false; }
                     } else if app.project_picker {
                         match key.code {
                             KeyCode::Esc => { app.project_picker = false; app.project_input.clear(); }
