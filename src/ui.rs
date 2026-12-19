@@ -1,13 +1,12 @@
 use crate::{App, Message, ModelInfo, PROVIDERS, centered_rect};
-use crate::bunny::{animation::BunnyState, renderer::BunnyWidget};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
-use ratatui::{layout::{Constraint, Direction, Layout, Rect}, style::{Color, Modifier, Style}, text::{Line, Span, Text}, widgets::{Block, Borders, Clear, Paragraph, Row, Table, Wrap, Cell}, Frame};
+use ratatui::{layout::{Constraint, Direction, Layout, Rect}, style::{Alignment, Color, Modifier, Style}, text::{Line, Span, Text}, widgets::{Block, Borders, Clear, Paragraph, Row, Table, Wrap, Cell}, Frame};
 
 pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
     let rows = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(14), Constraint::Min(5), Constraint::Length(4)])
+        .constraints([Constraint::Length(1), Constraint::Min(5), Constraint::Length(4)])
         .split(area);
     draw_header(frame, rows[0], app);
     if app.setup { draw_setup(frame, rows[1], app); }
@@ -24,38 +23,16 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
 }
 
 pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &App) {
-    let outer = Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" lazy agent ");
-    let inner = outer.inner(area);
-    frame.render_widget(outer, area);
-    let columns = Layout::default().direction(Direction::Horizontal).constraints([Constraint::Percentage(56), Constraint::Percentage(44)]).split(inner);
-    let brand = Layout::default().direction(Direction::Vertical).constraints([Constraint::Length(2), Constraint::Length(1), Constraint::Min(1)]).split(columns[0]);
-    frame.render_widget(Paragraph::new(Line::from(vec![
-        Span::styled("lazy", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-        Span::styled(" cli", Style::default().fg(Color::Gray)),
-    ])), brand[0]);
-    frame.render_widget(Paragraph::new("a little space for big ideas.").style(Style::default().fg(Color::DarkGray)), brand[1]);
-    let bunny_state = if app.busy { BunnyState::Working } else { BunnyState::Idle };
-    let log_lines: Vec<Line> = app.logs.iter().rev().take(5).rev().map(|entry| log_line(entry)).collect();
-    frame.render_widget(Paragraph::new(Text::from(log_lines))
-        .block(Block::default().borders(Borders::TOP).border_style(Style::default().fg(Color::DarkGray)).title(" logs "))
-        .wrap(Wrap { trim: true }), brand[2]);
-    let room = Layout::default().direction(Direction::Vertical)
-        .constraints([Constraint::Length(1), Constraint::Length(1), Constraint::Length(1), Constraint::Min(1)]).split(columns[1]);
-    frame.render_widget(Paragraph::new("Lazy Agent")
-        .style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD)), room[0]);
-    let progress_title = if app.busy { "thinking · progress not provided by model" }
-        else if app.pending_question.is_some() { "waiting for your answer" }
-        else { "all quiet · waiting for you" };
-    frame.render_widget(Paragraph::new(progress_title).style(Style::default().fg(Color::DarkGray)), room[1]);
-    let bar = if app.busy {
-        let phase = app.tick % 12;
-        let start = phase.min(8);
-        let mut cells = vec!['─'; 12];
-        for cell in cells.iter_mut().skip(start).take(4) { *cell = '━'; }
-        format!("[{}]", cells.into_iter().collect::<String>())
-    } else { "[────────────]".to_string() };
-    frame.render_widget(Paragraph::new(bar).style(Style::default().fg(if app.busy { Color::White } else { Color::DarkGray })), room[2]);
-    frame.render_widget(BunnyWidget { state: bunny_state, tick: app.tick }, room[3]);
+    let line = Line::from(vec![
+        Span::styled("# LazyAgent", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+        Span::raw("    "),
+        Span::styled("TOKENS ", Style::default().fg(Color::DarkGray)),
+        Span::styled(format_tokens(app.tokens), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+        Span::raw("    "),
+        Span::styled("CONTEXT ", Style::default().fg(Color::DarkGray)),
+        Span::styled(format_tokens(app.cached), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+    ]);
+    frame.render_widget(Paragraph::new(line).alignment(Alignment::Center), area);
 }
 
 pub(crate) fn semantic_color(text: &str) -> Color {
@@ -167,21 +144,16 @@ pub(crate) fn conversation_lines(messages: &[Message], busy: bool) -> Vec<Line<'
     lines
 }
 
-pub(crate) fn log_line(entry: &str) -> Line<'static> {
-    Line::from(Span::styled(entry.to_string(), Style::default().fg(semantic_color(entry))))
-}
-
 pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
     app.question_row_rects.clear();
-    let cols = Layout::default().direction(Direction::Horizontal).constraints([Constraint::Percentage(78), Constraint::Percentage(22)]).split(area);
     let lines = conversation_lines(&app.messages, app.busy);
     if let Some(question) = &app.pending_question {
         let panel_height = (question.options.len() as u16 + 4).clamp(5, 13);
-        let qrows = Layout::default().direction(Direction::Vertical).constraints([Constraint::Min(3), Constraint::Length(panel_height)]).split(cols[0]);
-        let visible_height = qrows[0].height.saturating_sub(2) as usize;
+        let qrows = Layout::default().direction(Direction::Vertical).constraints([Constraint::Min(3), Constraint::Length(panel_height)]).split(area);
+        let visible_height = qrows[0].height as usize;
         let scroll = lines.len().saturating_sub(visible_height) as u16;
         let chat = Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }).scroll((scroll, 0))
-            .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" conversation "));
+            ;
         frame.render_widget(chat, qrows[0]);
         let question_block = Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)).title(format!(" Question: {} ", question.prompt));
         let question_inner = question_block.inner(qrows[1]);
@@ -199,22 +171,13 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
         }
         frame.render_widget(Paragraph::new(Text::from(choices)).wrap(Wrap { trim: false }), question_inner);
     } else {
-        let visible_height = cols[0].height.saturating_sub(2) as usize;
+        let visible_height = area.height as usize;
         let scroll = lines.len().saturating_sub(visible_height) as u16;
         let chat = Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }).scroll((scroll, 0))
             .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(" conversation "));
-        frame.render_widget(chat, cols[0]);
+        frame.render_widget(chat, area);
     }
-    let stats = vec![
-        Line::from(Span::styled("TOKENS", Style::default().fg(Color::DarkGray))),
-        Line::from(Span::styled(app.tokens.to_string(), Style::default().add_modifier(Modifier::BOLD))),
-        Line::from(""),
-        Line::from(Span::styled("CACHED CONTEXT", Style::default().fg(Color::DarkGray))),
-        Line::from(Span::styled(app.cached.to_string(), Style::default().add_modifier(Modifier::BOLD))),
-        Line::from(""),
-        Line::from(Span::styled(app.status.as_str(), Style::default().fg(Color::Gray))),
-    ];
-    frame.render_widget(Paragraph::new(stats).block(Block::default().borders(Borders::ALL).title(" usage ")), cols[1]);
+
 }
 pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
     let commands = [("/project", "Open or create a project folder"), ("/pastsession", "Browse saved conversations"), ("/newsession", "Save this conversation and start another"), ("/stat", "Show yearly AI token usage"), ("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/systempromt", "Edit the main system prompt") ,("/system", "Show the main system prompt status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy Agent")];
