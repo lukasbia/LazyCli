@@ -135,7 +135,7 @@ fn markdown_lines(markdown: &str) -> Vec<Line<'static>> {
                 lines.push(Line::from(Span::styled("────────────────────────", Style::default().fg(Color::DarkGray))));
             }
             Event::TaskListMarker(checked) => current.push(Span::styled(if checked { "[x] " } else { "[ ] " }, Style::default().fg(Color::Green))),
-            Event::Html(_) | Event::InlineHtml(_) | Event::FootnoteReference(_) | Event::InlineMath(_) | Event::DisplayMath(_) => {}
+            _ => {}
         }
     }
     if !current.is_empty() { flush(&mut current, &mut lines); }
