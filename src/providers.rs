@@ -7,18 +7,51 @@ pub(crate) fn fetch_provider_models(provider: &str, base_url: &str, api_key: &st
         .build().map_err(|e| e.to_string())?;
 
     if provider == "Anthropic" {
-        let response = client.get(format!("{}/models", base_url.trim_end_matches('/')))
-            .header("x-api-key", api_key).header("anthropic-version", "2023-06-01")
-            .send().map_err(|e| format!("Anthropic model-list request failed: {e}"))?;
-        let status = response.status();
-        let body: serde_json::Value = response.json().map_err(|e| format!("Invalid Anthropic model-list response ({status}): {e}"))?;
-        if !status.is_success() { return Err(body["error"]["message"].as_str().unwrap_or("Anthropic model-list request failed").to_string()); }
-        let data = body["data"].as_array().ok_or("Anthropic model list did not contain a data array")?;
-        let mut models = data.iter().filter_map(|item| {
+        // Anthropic paginates /models. Walk every page so the picker is not
+        // limited to the first page (and never filter by whether a model is paid).
+        let endpoint = format!("{}/models", base_url.trim_end_matches('/'));
+        let mut after_id: Option<String> = None;
+        let mut items = Vec::new();
+        loop {
+            let mut request = client.get(&endpoint)
+                .query(&[("limit", "1000")])
+                .header("x-api-key", api_key)
+                .header("anthropic-version", "2023-06-01");
+            if let Some(cursor) = after_id.as_deref() {
+                request = request.query(&[("after_id", cursor)]);
+            }
+            let response = request.send()
+                .map_err(|e| format!("Anthropic model-list request failed: {e}"))?;
+            let status = response.status();
+            let body: serde_json::Value = response.json()
+                .map_err(|e| format!("Invalid Anthropic model-list response ({status}): {e}"))?;
+            if !status.is_success() {
+                return Err(body["error"]["message"].as_str()
+                    .unwrap_or("Anthropic model-list request failed").to_string());
+            }
+            let page = body["data"].as_array()
+                .ok_or("Anthropic model list did not contain a data array")?;
+            if page.is_empty() { break; }
+            let last_id = page.last().and_then(|item| item["id"].as_str()).map(str::to_owned);
+            items.extend(page.iter().cloned());
+            if body["has_more"].as_bool() != Some(true) { break; }
+            let Some(cursor) = body["last_id"].as_str().map(str::to_owned).or(last_id) else { break; };
+            if after_id.as_deref() == Some(cursor.as_str()) { break; }
+            after_id = Some(cursor);
+        }
+        let mut models = items.iter().filter_map(|item| {
             let id = item["id"].as_str()?;
-            Some(ModelInfo { id: id.to_string(), name: item["display_name"].as_str().unwrap_or(id).to_string(), reasoning: id.contains("opus") || id.contains("sonnet"), coding: true, text_only: true, free: false })
+            Some(ModelInfo {
+                id: id.to_string(),
+                name: item["display_name"].as_str().unwrap_or(id).to_string(),
+                reasoning: id.contains("opus") || id.contains("sonnet"),
+                coding: true,
+                text_only: true,
+                free: false,
+            })
         }).collect::<Vec<_>>();
         models.sort_by(|a,b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        models.dedup_by(|a,b| a.id == b.id);
         return Ok(models);
     }
     if provider == "Perplexity" {
@@ -31,13 +64,41 @@ pub(crate) fn fetch_provider_models(provider: &str, base_url: &str, api_key: &st
         _ => (format!("{}/models", base_url.trim_end_matches('/')), false),
     };
 
-    let mut request = client.get(&url);
+    // Gemini's model catalog is paginated with nextPageToken. Fetch every
+    // page and retain every generateContent-capable model, including free-tier
+    // models; price is metadata, never a visibility filter.
     if google_key_auth {
-        request = request.header("x-goog-api-key", api_key);
-    } else {
-        request = request.bearer_auth(api_key);
+        let mut page_token: Option<String> = None;
+        let mut all_models = Vec::new();
+        loop {
+            let mut request = client.get(&url)
+                .query(&[("pageSize", "1000")])
+                .header("x-goog-api-key", api_key);
+            if let Some(token) = page_token.as_deref() {
+                request = request.query(&[("pageToken", token)]);
+            }
+            let response = request.send()
+                .map_err(|e| format!("{provider} model-list request failed: {e}"))?;
+            let status = response.status();
+            let body: serde_json::Value = response.json()
+                .map_err(|e| format!("Invalid {provider} model-list response ({status}): {e}"))?;
+            if !status.is_success() {
+                let message = body["error"]["message"].as_str()
+                    .unwrap_or("provider rejected the model-list request");
+                return Err(format!("{provider} HTTP {status}: {message}"));
+            }
+            if let Some(page) = body["models"].as_array() {
+                all_models.extend(page.iter().cloned());
+            }
+            let Some(next) = body["nextPageToken"].as_str().map(str::to_owned) else { break; };
+            if page_token.as_deref() == Some(next.as_str()) { break; }
+            page_token = Some(next);
+        }
+        return parse_provider_models(provider, &serde_json::json!({ "models": all_models }));
     }
-    let response = request.send().map_err(|e| format!("{provider} model-list request failed: {e}"))?;
+
+    let response = client.get(&url).bearer_auth(api_key).send()
+        .map_err(|e| format!("{provider} model-list request failed: {e}"))?;
     let status = response.status();
     let body: serde_json::Value = response.json()
         .map_err(|e| format!("Invalid {provider} model-list response ({status}): {e}"))?;
@@ -118,7 +179,10 @@ pub(crate) fn is_chat_model(provider: &str, id: &str, item: &serde_json::Value) 
     }
     if provider == "Google Gemini" {
         let lower = id.to_ascii_lowercase();
-        return (lower.starts_with("gemini-") || lower.starts_with("models/gemini-"))
+        let supports_generation = item["supportedGenerationMethods"].as_array()
+            .is_none_or(|methods| methods.iter().any(|method| method.as_str() == Some("generateContent")));
+        return supports_generation
+            && (lower.starts_with("gemini-") || lower.starts_with("models/gemini-"))
             && !["embedding", "tts", "image", "aqa"].iter().any(|part| lower.contains(part));
     }
     if provider == "DeepSeek" {
