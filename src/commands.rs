@@ -7,6 +7,7 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
         "/project" => { app.open_project_picker(); true }
         "/pastsession" => { app.open_session_picker(); true }
         "/newsession" => { app.start_new_session(); true }
+        "/stat" => { app.open_stats(); true }
         "/provider" | "/setup" => {
             app.open_provider_picker();
             true
@@ -45,7 +46,7 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
         "/help" => {
             app.messages.push(Message {
                 role: "assistant".into(),
-                content: "Commands: /project, /pastsession, /newsession, /provider, /models, /system, /clear, /help, /quit".into(),
+                content: "Commands: /project, /pastsession, /newsession, /stat, /provider, /models, /system, /clear, /help, /quit".into(),
             });
             true
         }
