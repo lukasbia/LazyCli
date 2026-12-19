@@ -54,7 +54,7 @@ All listed providers use the shared OpenAI-compatible Chat Completions request p
 
 ## Build
 
-Requires a working Rust toolchain and the platform's native build prerequisites.
+Requires a working Rust toolchain, libclang, and a C/C++ toolchain because the local GGUF summarizer uses llama.cpp bindings. The first launch downloads the Qwen2.5-0.5B-Instruct Q4_K_M model (about 398 MB) into the user's application-data directory. Later launches verify the installed model and skip the download.
 
 ```sh
 cargo test --all-targets
@@ -66,6 +66,18 @@ Run the executable:
 ```sh
 ./target/release/lazy-agent
 ```
+
+## Local context summarizer
+
+On first launch, LazyAgent checks for the Qwen2.5-0.5B-Instruct Q4_K_M GGUF model. If it is missing or fails SHA-256 verification, LazyAgent downloads it and installs it under the user's application-data directory at `lazy-cli/summarizer/model/`. The model is not stored in the Git repository.
+
+The same `lazy-cli/summarizer/` directory contains:
+- `instructions.md` — the summarizer's dedicated instructions.
+- `summarizer.md` — compact project and work memory.
+
+After each completed main-agent response, the local model rewrites the memory file. It preserves current tasks, decisions, relevant files, completed work, unfinished work, and blockers. The memory is capped at 6,000 characters; when it approaches the limit, the model compresses and replaces the complete file instead of appending indefinitely. The saved memory is included as supplemental context in the next main-agent request. It does not replace `systemprompt.md`.
+
+If model installation fails, LazyAgent still starts; local memory remains unavailable until the model can be installed.
 
 ## Configuration
 
