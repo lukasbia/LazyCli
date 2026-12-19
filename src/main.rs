@@ -403,7 +403,7 @@ impl App {
         match sessions::create_project(&path) {
             Ok(()) => {
                 self.project_path = Some(path.clone()); self.project_picker = false; self.project_input.clear();
-                self.messages.clear(); self.status = format!("Project opened: {}", path.display());
+                self.messages.clear(); self.active_session_path = None; self.status = format!("Project opened: {}", path.display());
                 self.logs.push(format!("Project opened: {}", path.display()));
             }
             Err(error) => self.status = format!("Could not open project folder: {error}"),
