@@ -106,7 +106,7 @@ pub(crate) fn send_chat(
         let headers = response.headers().clone();
         let body: serde_json::Value = response
             .json()
-            .map_err(|error| format!("Invalid {provider} response ({status}): {error}"))?;
+            .map_err(|error| format!("Invalid {} response ({status}): {error}", config.provider))?;
         if !status.is_success() {
             return Err(provider_error(&config.provider, status, &headers, &body));
         }
