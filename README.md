@@ -17,7 +17,7 @@ A small AI client for the terminal, written in Rust.
 
 Type `/` in the message composer to display the command menu. Select a command by typing it and pressing `Enter`.
 
-Run `/provider` to open the provider picker. Choose a provider with the arrow keys and `Enter`, or click it with the mouse. Enter the API key in the next dialog and press `Enter` to save and activate it. API key input is masked. Press `Esc` to close the dialog.
+Run `/provider` to open the provider picker. Choose a provider with the arrow keys and `Enter`, or click it with the mouse. Enter only the API key in the next dialog and press `Enter` to save and activate the provider. API key input is masked. Provider endpoints are selected automatically; no Base URL entry is required. Press `Esc` to close the dialog.
 
 Configured provider presets:
 - Anthropic Claude (native Messages API)
@@ -40,7 +40,7 @@ Configured provider presets:
 - Novita AI
 - Hyperbolic
 
-After saving a provider key, Lazy Agent loads that provider's available chat models and opens the model picker. Use `/models` at any time to refresh the catalog or switch models. Catalogs use each provider's model-list API where available; Perplexity currently uses its documented Sonar chat-model catalog.
+After saving a provider key, Lazy Agent loads that provider's available chat models and opens the model picker. Use `/model` at any time to refresh the catalog or switch models (`/models` remains an alias). Catalogs use each provider's model-list API where available; Perplexity currently uses its documented Sonar chat-model catalog.
 
 The model picker labels models by likely use:
 - `Reasoning` — models whose metadata or model identifier indicates reasoning/thinking support.
@@ -59,7 +59,7 @@ Lazy Agent exposes a `finalize_work` function tool to the configured model. The 
 ## Commands
 
 - `/provider` — choose a provider and configure its API key
-- `/models` — refresh and choose a model for the configured provider
+- `/model` — show and choose from the configured provider’s available models (`/models` is an alias)
 - `/clear` — clear the visible conversation
 - `/help` — show available commands
 - `/quit` or `Ctrl+C` — exit
