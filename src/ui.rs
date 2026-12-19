@@ -20,7 +20,8 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
         draw_conversation(frame, rows[1], app);
     }
     draw_input(frame, rows[2], app);
-    if app.project_picker { draw_project_picker(frame, app); }
+    if app.stats_open { draw_stats(frame, app); }
+    else if app.project_picker { draw_project_picker(frame, app); }
     else if app.session_picker { draw_session_picker(frame, app); }
     else if app.model_picker { draw_model_picker(frame, app); }
     else if app.provider_picker || app.provider_key_modal {
@@ -206,7 +207,7 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(Paragraph::new(stats).block(Block::default().borders(Borders::ALL).title(" usage ")), cols[1]);
 }
 pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
-    let commands = [("/project", "Open or create a project folder"), ("/pastsession", "Browse saved conversations"), ("/newsession", "Save this conversation and start another"), ("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/system", "Show project instruction file status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy CLI")];
+    let commands = [("/project", "Open or create a project folder"), ("/pastsession", "Browse saved conversations"), ("/newsession", "Save this conversation and start another"), ("/stat", "Show yearly AI token usage"), ("/provider", "Choose a provider and enter its API key"), ("/models", "Refresh and choose a model"), ("/system", "Show project instruction file status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy CLI")];
     let query = app.input.to_lowercase();
     let matches: Vec<_> = commands.iter().filter(|(command, _)| command.starts_with(&query)).collect();
     if matches.is_empty() { return; }
@@ -414,4 +415,67 @@ pub(crate) fn draw_session_picker(frame: &mut Frame, app: &App) {
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled("↑/↓ select   Enter load   Esc close", Style::default().fg(Color::DarkGray))));
     frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+}
+
+pub(crate) fn draw_stats(frame: &mut Frame, app: &App) {
+    let area = centered_rect(84, 82, frame.area());
+    frame.render_widget(Clear, area);
+    let block = Block::default().borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::DarkGray))
+        .title(" LazyCli · token statistics ");
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    let months = crate::usage::last_twelve_months(&app.usage_stats);
+    let max_tokens = months.iter().map(|(_, tokens)| *tokens).max().unwrap_or(0);
+    let mut lines = vec![
+        Line::from(Span::styled("LazyCli using TUI element \"#\"", Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
+        Line::from(Span::styled("Monthly token usage · last 12 months", Style::default().fg(Color::DarkGray))),
+        Line::from(""),
+    ];
+    let mut month_labels = vec![Span::raw("      ")];
+    for (month, _) in &months {
+        let number = month.get(5..7).and_then(|value| value.parse::<usize>().ok()).unwrap_or(1);
+        let label = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][number.saturating_sub(1).min(11)];
+        month_labels.push(Span::styled(format!("{label:^3} "), Style::default().fg(Color::Gray)));
+    }
+    lines.push(Line::from(month_labels));
+    for row in 0..8 {
+        let mut spans = vec![Span::styled(format!("{:>3}  ", 8 - row), Style::default().fg(Color::DarkGray))];
+        for (_, tokens) in &months {
+            let level = if *tokens == 0 || max_tokens == 0 { 0 } else {
+                (((*tokens as f64 / max_tokens as f64) * 8.0).ceil() as usize).clamp(1, 8)
+            };
+            let active = row >= 8usize.saturating_sub(level) && level > 0;
+            let color = if !active { Color::White }
+                else if level <= 2 { Color::Rgb(130, 190, 150) }
+                else if level <= 4 { Color::Rgb(80, 170, 110) }
+                else if level <= 6 { Color::Rgb(45, 145, 85) }
+                else { Color::Green };
+            spans.push(Span::styled("#   ", Style::default().fg(color)));
+        }
+        lines.push(Line::from(spans));
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(vec![
+        Span::styled("Tokens used across all AI providers: ", Style::default().fg(Color::Gray)),
+        Span::styled(format_tokens(app.usage_stats.total_tokens), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+    ]));
+    lines.push(Line::from(Span::styled(
+        "Lazy CLI has no built-in usage cap. AI providers may still enforce plan limits, quotas, rate limits, or billing.",
+        Style::default().fg(Color::DarkGray),
+    )));
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled("White = no recorded usage   Esc = close", Style::default().fg(Color::DarkGray))));
+    frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+}
+
+fn format_tokens(value: u64) -> String {
+    let digits = value.to_string();
+    let mut output = String::new();
+    for (index, ch) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index) % 3 == 0 { output.push(','); }
+        output.push(ch);
+    }
+    output
 }
