@@ -194,6 +194,7 @@ impl App {
             return;
         }
         self.messages.push(Message { role: "user".into(), content: text.clone() });
+        self.persist_current_session();
         self.logs.push("Message sent.".into());
         if self.config.api_key.is_empty() {
             self.messages.push(Message { role: "assistant".into(), content:
@@ -323,11 +324,13 @@ impl App {
                             self.tokens += tokens;
                             self.cached += cached;
                             self.messages.push(Message { role: "assistant".into(), content: answer });
+                            self.persist_current_session();
                             self.status = "Ready".into();
                             self.logs.push("Response received. Bunny is resting.".into());
                         }
                         Err(error) => {
                             self.messages.push(Message { role: "assistant".into(), content: format!("Request failed: {error}") });
+                            self.persist_current_session();
                             self.status = "Request failed".into();
                             self.logs.push("Request failed.".into());
                         }
@@ -373,6 +376,17 @@ impl App {
             Err(error) => self.status = format!("Could not load conversation: {error}"),
         }
     }
+
+    pub(crate) fn persist_current_session(&self) {
+        let Some(project) = self.project_path.as_ref() else { return; };
+        if self.messages.is_empty() { return; }
+        let title = self.messages.iter().find(|m| m.role == "user")
+            .map(|m| m.content.chars().take(48).collect::<String>()).unwrap_or_else(|| "Conversation".into());
+        if let Err(error) = sessions::save_current(project, &title, &self.messages) {
+            eprintln!("Could not save conversation: {error}");
+        }
+    }
+
     pub(crate) fn start_new_session(&mut self) {
         if self.busy { self.status = "Wait for the current response before starting a new session".into(); return; }
         let Some(project) = self.project_path.clone() else {
@@ -523,6 +537,7 @@ fn run(app: &mut App) -> io::Result<()> {
             }
         }
     };
+    app.persist_current_session();
     execute!(io::stdout(), DisableMouseCapture)?;
     ratatui::restore();
     result
