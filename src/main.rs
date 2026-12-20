@@ -17,6 +17,7 @@ mod system_prompt;
 mod summarizer;
 mod providers;
 mod chat;
+mod terminal;
 mod ui;
 mod commands;
 mod sessions;
@@ -259,7 +260,7 @@ impl App {
             .map(|m| (m.role.clone(), m.content.clone())).collect();
         let tx = self.tx.clone();
         thread::spawn(move || {
-            let result = send_chat(&config, &history, &tx);
+            let result = send_chat(&config, &history, &tx, self.project_path.clone());
             let _ = tx.send(Reply::Finished(result));
         });
     }
