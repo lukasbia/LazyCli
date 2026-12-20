@@ -697,6 +697,10 @@ fn run(app: &mut App) -> io::Result<()> {
                         } else {
                             match key.code {
                                 KeyCode::Esc => app.automation_open = false,
+                                KeyCode::PageUp => app.automation_selected = app.automation_selected.saturating_sub(5),
+                                KeyCode::PageDown => app.automation_selected = (app.automation_selected + 5).min(app.automation.blocks.len().saturating_sub(1)),
+                                KeyCode::Home => app.automation_selected = 0,
+                                KeyCode::End => app.automation_selected = app.automation.blocks.len().saturating_sub(1),
                                 KeyCode::Up => app.automation_selected = app.automation_selected.saturating_sub(1),
                                 KeyCode::Down => app.automation_selected = (app.automation_selected + 1).min(app.automation.blocks.len().saturating_sub(1)),
                                 KeyCode::Char('a') => { app.automation.blocks.push(automation::MessageBlock { message: String::new(), next: None }); app.automation_selected = app.automation.blocks.len()-1; app.automation_editing = true; }
