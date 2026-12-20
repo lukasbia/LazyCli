@@ -49,10 +49,6 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
             }
             true
         }
-        "/systempromt" | "/instructions" => {
-            app.open_system_prompt_editor();
-            true
-        }
         "/quit" | "/exit" => {
             app.should_quit = true;
             true
