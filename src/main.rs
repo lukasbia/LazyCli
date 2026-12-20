@@ -1,40 +1,41 @@
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use crossterm::{
     event::{self, Event, KeyCode, KeyModifiers, MouseButton, MouseEventKind},
-    execute,
     event::{DisableMouseCapture, EnableMouseCapture},
+    execute,
 };
+use ratatui::layout::{Constraint, Direction, Layout, Rect};
 #[cfg(test)]
 use ratatui::style::Color;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
-mod system_prompt;
-mod summarizer;
-mod providers;
+mod automation;
 mod chat;
+mod commands;
 mod computer;
+mod providers;
+mod sessions;
+mod storage;
+mod summarizer;
+mod system_prompt;
 mod terminal;
 mod ui;
-mod commands;
-mod sessions;
 mod usage;
-mod storage;
-mod automation;
+use chat::send_chat;
 use providers::fetch_provider_models;
 #[cfg(test)]
-use providers::{parse_provider_models, parse_opencode_models, perplexity_models, gemini_free_model};
-use chat::send_chat;
-use ui::draw;
-#[cfg(test)]
-use ui::{semantic_color, conversation_lines};
+use providers::{
+    gemini_free_model, parse_opencode_models, parse_provider_models, perplexity_models,
+};
 use std::{
-    fs,
-    io,
+    fs, io,
     path::PathBuf,
     sync::mpsc::{self, Receiver, Sender},
     thread,
     time::{Duration, Instant},
 };
+use ui::draw;
+#[cfg(test)]
+use ui::{conversation_lines, semantic_color};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct ProviderProfile {
@@ -54,7 +55,9 @@ pub(crate) struct Config {
     #[serde(default = "default_thinking_level")]
     pub(crate) thinking_level: String,
 }
-fn default_thinking_level() -> String { "medium".into() }
+fn default_thinking_level() -> String {
+    "medium".into()
+}
 
 impl Default for Config {
     fn default() -> Self {
@@ -68,28 +71,39 @@ impl Default for Config {
         }
     }
 }
-fn config_path() -> PathBuf { storage::config_path() }
+fn config_path() -> PathBuf {
+    storage::config_path()
+}
 fn load_config() -> Config {
-    let mut config = fs::read_to_string(config_path()).ok()
-        .and_then(|s| toml::from_str::<Config>(&s).ok()).unwrap_or_default();
+    let mut config = fs::read_to_string(config_path())
+        .ok()
+        .and_then(|s| toml::from_str::<Config>(&s).ok())
+        .unwrap_or_default();
     // Import the active provider from older single-provider configuration files.
-    if !config.provider.is_empty() && !config.api_key.is_empty()
+    if !config.provider.is_empty()
+        && !config.api_key.is_empty()
         && !config.providers.contains_key(&config.provider)
     {
-        config.providers.insert(config.provider.clone(), ProviderProfile {
-            base_url: config.base_url.clone(),
-            model: config.model.clone(),
-            api_key: config.api_key.clone(),
-        });
+        config.providers.insert(
+            config.provider.clone(),
+            ProviderProfile {
+                base_url: config.base_url.clone(),
+                model: config.model.clone(),
+                api_key: config.api_key.clone(),
+            },
+        );
         let _ = save_config(&config);
     }
     config
 }
 fn save_config(config: &Config) -> io::Result<()> {
     let path = config_path();
-    if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
     fs::write(&path, toml::to_string_pretty(config).unwrap_or_default())?;
-    #[cfg(unix)] {
+    #[cfg(unix)]
+    {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
     }
@@ -109,10 +123,27 @@ pub(crate) struct Message {
 }
 impl Message {
     fn new(role: &str, content: String) -> Self {
-        Self { role: role.into(), content, duration_ms: 0, tokens: 0, completed_at: String::new() }
+        Self {
+            role: role.into(),
+            content,
+            duration_ms: 0,
+            tokens: 0,
+            completed_at: String::new(),
+        }
     }
-    fn assistant_with_metrics(content: String, duration_ms: u64, tokens: u64, completed_at: String) -> Self {
-        Self { role: "assistant".into(), content, duration_ms, tokens, completed_at }
+    fn assistant_with_metrics(
+        content: String,
+        duration_ms: u64,
+        tokens: u64,
+        completed_at: String,
+    ) -> Self {
+        Self {
+            role: "assistant".into(),
+            content,
+            duration_ms,
+            tokens,
+            completed_at,
+        }
     }
 }
 
@@ -126,42 +157,146 @@ pub(crate) struct ModelInfo {
     pub(crate) free: bool,
 }
 enum Reply {
-    Question { prompt: String, options: Vec<String>, answer_tx: Sender<String> },
+    Question {
+        prompt: String,
+        options: Vec<String>,
+        answer_tx: Sender<String>,
+    },
     Finished(Result<(String, u64, u64), String>),
     Models(Result<Vec<ModelInfo>, String>),
-    SessionTitle { path: PathBuf, title: String },
+    SessionTitle {
+        path: PathBuf,
+        title: String,
+    },
 }
-pub(crate) struct PendingQuestion { prompt: String, options: Vec<String> }
+pub(crate) struct PendingQuestion {
+    prompt: String,
+    options: Vec<String>,
+}
 #[derive(Clone, Copy)]
-pub(crate) struct ProviderPreset { name: &'static str, base_url: &'static str, model: &'static str }
+pub(crate) struct ProviderPreset {
+    name: &'static str,
+    base_url: &'static str,
+    model: &'static str,
+}
 pub(crate) const PROVIDERS: &[ProviderPreset] = &[
-    ProviderPreset { name: "Anthropic", base_url: "https://api.anthropic.com/v1", model: "claude-sonnet-4-5" },
-    ProviderPreset { name: "OpenAI", base_url: "https://api.openai.com/v1", model: "gpt-4.1-mini" },
-    ProviderPreset { name: "xKiro", base_url: "https://api.xkiro.com/v1", model: "google/gemini-4-neon" },
-    ProviderPreset { name: "OpenCode", base_url: "https://opencode.ai/inference/openai/v1", model: "kimi-k3" },
-    ProviderPreset { name: "OpenRouter", base_url: "https://openrouter.ai/api/v1", model: "openai/gpt-4.1-mini" },
-    ProviderPreset { name: "Google Gemini", base_url: "https://generativelanguage.googleapis.com/v1beta/openai/", model: "gemini-2.5-flash" },
-    ProviderPreset { name: "DeepSeek", base_url: "https://api.deepseek.com", model: "deepseek-v4-flash" },
-    ProviderPreset { name: "Mistral", base_url: "https://api.mistral.ai/v1", model: "mistral-small-4-0-26-03" },
-    ProviderPreset { name: "Groq", base_url: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" },
-    ProviderPreset { name: "xAI", base_url: "https://api.x.ai/v1", model: "grok-3-mini" },
-    ProviderPreset { name: "Together AI", base_url: "https://api.together.ai/v1", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo" },
-    ProviderPreset { name: "Perplexity", base_url: "https://api.perplexity.ai", model: "sonar-pro" },
-    ProviderPreset { name: "Cerebras", base_url: "https://api.cerebras.ai/v1", model: "llama-3.3-70b" },
-    ProviderPreset { name: "Fireworks AI", base_url: "https://api.fireworks.ai/inference/v1", model: "accounts/fireworks/models/llama-v3p3-70b-instruct" },
-    ProviderPreset { name: "SambaNova", base_url: "https://api.sambanova.ai/v1", model: "Meta-Llama-3.3-70B-Instruct" },
-    ProviderPreset { name: "NVIDIA NIM", base_url: "https://integrate.api.nvidia.com/v1", model: "meta/llama-3.3-70b-instruct" },
-    ProviderPreset { name: "DeepInfra", base_url: "https://api.deepinfra.com/v1/openai", model: "meta-llama/Meta-Llama-3.3-70B-Instruct" },
-    ProviderPreset { name: "SiliconFlow", base_url: "https://api.siliconflow.com/v1", model: "deepseek-ai/DeepSeek-V3.2" },
-    ProviderPreset { name: "Novita AI", base_url: "https://api.novita.ai/v3/openai", model: "meta-llama/llama-3.3-70b-instruct" },
-    ProviderPreset { name: "Hyperbolic", base_url: "https://api.hyperbolic.xyz/v1", model: "meta-llama/Llama-3.3-70B-Instruct" },
+    ProviderPreset {
+        name: "Anthropic",
+        base_url: "https://api.anthropic.com/v1",
+        model: "claude-sonnet-4-5",
+    },
+    ProviderPreset {
+        name: "OpenAI",
+        base_url: "https://api.openai.com/v1",
+        model: "gpt-4.1-mini",
+    },
+    ProviderPreset {
+        name: "xKiro",
+        base_url: "https://api.xkiro.com/v1",
+        model: "google/gemini-4-neon",
+    },
+    ProviderPreset {
+        name: "OpenCode",
+        base_url: "https://opencode.ai/inference/openai/v1",
+        model: "kimi-k3",
+    },
+    ProviderPreset {
+        name: "OpenRouter",
+        base_url: "https://openrouter.ai/api/v1",
+        model: "openai/gpt-4.1-mini",
+    },
+    ProviderPreset {
+        name: "Google Gemini",
+        base_url: "https://generativelanguage.googleapis.com/v1beta/openai/",
+        model: "gemini-2.5-flash",
+    },
+    ProviderPreset {
+        name: "DeepSeek",
+        base_url: "https://api.deepseek.com",
+        model: "deepseek-v4-flash",
+    },
+    ProviderPreset {
+        name: "Mistral",
+        base_url: "https://api.mistral.ai/v1",
+        model: "mistral-small-4-0-26-03",
+    },
+    ProviderPreset {
+        name: "Groq",
+        base_url: "https://api.groq.com/openai/v1",
+        model: "openai/gpt-oss-120b",
+    },
+    ProviderPreset {
+        name: "xAI",
+        base_url: "https://api.x.ai/v1",
+        model: "grok-3-mini",
+    },
+    ProviderPreset {
+        name: "Together AI",
+        base_url: "https://api.together.ai/v1",
+        model: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    },
+    ProviderPreset {
+        name: "Perplexity",
+        base_url: "https://api.perplexity.ai",
+        model: "sonar-pro",
+    },
+    ProviderPreset {
+        name: "Cerebras",
+        base_url: "https://api.cerebras.ai/v1",
+        model: "llama-3.3-70b",
+    },
+    ProviderPreset {
+        name: "Fireworks AI",
+        base_url: "https://api.fireworks.ai/inference/v1",
+        model: "accounts/fireworks/models/llama-v3p3-70b-instruct",
+    },
+    ProviderPreset {
+        name: "SambaNova",
+        base_url: "https://api.sambanova.ai/v1",
+        model: "Meta-Llama-3.3-70B-Instruct",
+    },
+    ProviderPreset {
+        name: "NVIDIA NIM",
+        base_url: "https://integrate.api.nvidia.com/v1",
+        model: "meta/llama-3.3-70b-instruct",
+    },
+    ProviderPreset {
+        name: "DeepInfra",
+        base_url: "https://api.deepinfra.com/v1/openai",
+        model: "meta-llama/Meta-Llama-3.3-70B-Instruct",
+    },
+    ProviderPreset {
+        name: "SiliconFlow",
+        base_url: "https://api.siliconflow.com/v1",
+        model: "deepseek-ai/DeepSeek-V3.2",
+    },
+    ProviderPreset {
+        name: "Novita AI",
+        base_url: "https://api.novita.ai/v3/openai",
+        model: "meta-llama/llama-3.3-70b-instruct",
+    },
+    ProviderPreset {
+        name: "Hyperbolic",
+        base_url: "https://api.hyperbolic.xyz/v1",
+        model: "meta-llama/Llama-3.3-70B-Instruct",
+    },
 ];
 pub(crate) fn centered_rect(percent_x: u16, percent_y: u16, area: Rect) -> Rect {
-    let vertical = Layout::default().direction(Direction::Vertical)
-        .constraints([Constraint::Percentage((100 - percent_y) / 2), Constraint::Percentage(percent_y), Constraint::Percentage((100 - percent_y) / 2)])
+    let vertical = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Percentage((100 - percent_y) / 2),
+            Constraint::Percentage(percent_y),
+            Constraint::Percentage((100 - percent_y) / 2),
+        ])
         .split(area);
-    Layout::default().direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage((100 - percent_x) / 2), Constraint::Percentage(percent_x), Constraint::Percentage((100 - percent_x) / 2)])
+    Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Percentage((100 - percent_x) / 2),
+            Constraint::Percentage(percent_x),
+            Constraint::Percentage((100 - percent_x) / 2),
+        ])
         .split(vertical[1])[1]
 }
 
@@ -230,31 +365,98 @@ impl App {
         let config = load_config();
         let setup = false;
         let setup_values = [
-            config.provider.clone(), config.base_url.clone(),
-            config.model.clone(), String::new()
+            config.provider.clone(),
+            config.base_url.clone(),
+            config.model.clone(),
+            String::new(),
         ];
         let (tx, rx) = mpsc::channel();
-        Self { config, messages: vec![], logs: vec!["Bunny is resting.".into()], input: String::new(), setup, setup_field: 0,
-            setup_values, busy: false, request_started: None, pending_question: None, pending_continue: false, continue_deadline: None, question_answer_tx: None, custom_answer_mode: false, question_row_rects: Vec::new(),
-            provider_picker: false, provider_key_modal: false, model_picker: false, models: Vec::new(), model_selected: 0, model_row_rects: Vec::new(), provider_selected: 0, provider_key_input: String::new(), provider_row_rects: Vec::new(),
-            status: "Ready".into(), tokens: 0, cached: 0,
-            tx, rx, should_quit: false,
-            project_path: None, project_picker: false, project_input: String::new(), project_list: Vec::new(), project_selected: 0,
-            session_picker: false, session_list: Vec::new(), session_selected: 0, active_session_path: None,
-            conversation_button_rect: Rect::default(), conversation_rect: Rect::default(), conversation_scroll: None, overlay_scroll: 0,
-            stats_open: false, system_prompt_editor: false, system_prompt_text: String::new(), usage_stats: usage::load(), automation_open: false, automation: automation::load(), automation_selected: 0, automation_editing: false, automation_input: String::new(), automation_connect_from: None, automation_plug_rects: Vec::new(), automation_block_rects: Vec::new(), automation_last_click: None, automation_queue: VecDeque::new(), automation_running: false }
+        Self {
+            config,
+            messages: vec![],
+            logs: vec!["Bunny is resting.".into()],
+            input: String::new(),
+            setup,
+            setup_field: 0,
+            setup_values,
+            busy: false,
+            request_started: None,
+            pending_question: None,
+            pending_continue: false,
+            continue_deadline: None,
+            question_answer_tx: None,
+            custom_answer_mode: false,
+            question_row_rects: Vec::new(),
+            provider_picker: false,
+            provider_key_modal: false,
+            model_picker: false,
+            models: Vec::new(),
+            model_selected: 0,
+            model_row_rects: Vec::new(),
+            provider_selected: 0,
+            provider_key_input: String::new(),
+            provider_row_rects: Vec::new(),
+            status: "Ready".into(),
+            tokens: 0,
+            cached: 0,
+            tx,
+            rx,
+            should_quit: false,
+            project_path: None,
+            project_picker: false,
+            project_input: String::new(),
+            project_list: Vec::new(),
+            project_selected: 0,
+            session_picker: false,
+            session_list: Vec::new(),
+            session_selected: 0,
+            active_session_path: None,
+            conversation_button_rect: Rect::default(),
+            conversation_rect: Rect::default(),
+            conversation_scroll: None,
+            overlay_scroll: 0,
+            stats_open: false,
+            system_prompt_editor: false,
+            system_prompt_text: String::new(),
+            usage_stats: usage::load(),
+            automation_open: false,
+            automation: automation::load(),
+            automation_selected: 0,
+            automation_editing: false,
+            automation_input: String::new(),
+            automation_connect_from: None,
+            automation_plug_rects: Vec::new(),
+            automation_block_rects: Vec::new(),
+            automation_last_click: None,
+            automation_queue: VecDeque::new(),
+            automation_running: false,
+        }
     }
     fn submit(&mut self) {
         let text = self.input.trim().to_string();
-        let text = if text.is_empty() && self.pending_continue { "continue working".to_string() } else { text };
-        if text.is_empty() { return; }
+        let text = if text.is_empty() && self.pending_continue {
+            "continue working".to_string()
+        } else {
+            text
+        };
+        if text.is_empty() {
+            return;
+        }
         self.input.clear();
-        if commands::handle(self, &text) { return; }
-        if self.busy { return; }
+        if commands::handle(self, &text) {
+            return;
+        }
+        if self.busy {
+            return;
+        }
         if self.pending_question.is_some() {
             if !self.custom_answer_mode {
                 if let Ok(number) = text.parse::<usize>() {
-                    if self.pending_question.as_ref().is_some_and(|q| number == q.options.len() + 1) {
+                    if self
+                        .pending_question
+                        .as_ref()
+                        .is_some_and(|q| number == q.options.len() + 1)
+                    {
                         self.custom_answer_mode = true;
                         self.status = "Type your custom answer".into();
                         return;
@@ -262,7 +464,9 @@ impl App {
                 }
             }
             let answer = self.resolve_question_answer(&text);
-            if let Some(tx) = self.question_answer_tx.take() { let _ = tx.send(answer.clone()); }
+            if let Some(tx) = self.question_answer_tx.take() {
+                let _ = tx.send(answer.clone());
+            }
             self.messages.push(Message::new("user", answer.clone()));
             self.persist_current_session();
             self.pending_question = None;
@@ -275,13 +479,20 @@ impl App {
             return;
         }
         self.messages.push(Message::new("user", text.clone()));
-        self.persist_current_session();        self.logs.push("Message sent.".into());
+        self.persist_current_session();
+        self.logs.push("Message sent.".into());
         if self.config.api_key.is_empty() {
-            self.messages.push(Message::new("assistant", "No API key configured. Type / or run /provider to connect a provider.".into()));
+            self.messages.push(Message::new(
+                "assistant",
+                "No API key configured. Type / or run /provider to connect a provider.".into(),
+            ));
             return;
         }
         if self.config.model.is_empty() {
-            self.messages.push(Message::new("assistant", "Select a model first. Run /model.".into()));
+            self.messages.push(Message::new(
+                "assistant",
+                "Select a model first. Run /model.".into(),
+            ));
             self.fetch_provider_models();
             return;
         }
@@ -290,8 +501,11 @@ impl App {
         self.status = "Thinking".into();
         self.logs.push("Bunny started working.".into());
         let config = self.config.clone();
-        let history: Vec<(String, String)> = self.messages.iter()
-            .map(|m| (m.role.clone(), m.content.clone())).collect();
+        let history: Vec<(String, String)> = self
+            .messages
+            .iter()
+            .map(|m| (m.role.clone(), m.content.clone()))
+            .collect();
         let tx = self.tx.clone();
         let project_path = self.project_path.clone();
         let session_path = self.active_session_path.clone();
@@ -310,8 +524,12 @@ impl App {
         });
     }
     pub(crate) fn open_automation(&mut self) {
-        if !self.automation_running { self.automation = automation::load(); }
-        if self.automation.blocks.is_empty() { self.automation = automation::Automation::default(); }
+        if !self.automation_running {
+            self.automation = automation::load();
+        }
+        if self.automation.blocks.is_empty() {
+            self.automation = automation::Automation::default();
+        }
         self.automation_selected = 0;
         self.automation_open = true;
         self.automation_editing = false;
@@ -319,23 +537,41 @@ impl App {
         self.status = "Automation editor".into();
     }
     pub(crate) fn run_automation(&mut self) {
-        if self.busy { self.status = "Wait for the current response before running automation".into(); return; }
+        if self.busy {
+            self.status = "Wait for the current response before running automation".into();
+            return;
+        }
         let mut path = Vec::new();
         let mut current = Some(0usize);
         let mut visited = std::collections::HashSet::new();
         while let Some(index) = current {
-            if index >= self.automation.blocks.len() || !visited.insert(index) { break; }
+            if index >= self.automation.blocks.len() || !visited.insert(index) {
+                break;
+            }
             let message = self.automation.blocks[index].message.trim();
-            if !message.is_empty() { path.push(message.to_string()); }
+            if !message.is_empty() {
+                path.push(message.to_string());
+            }
             current = self.automation.blocks[index].next;
         }
-        if self.automation.loops == 0 { self.status = "Set the loop count above zero before running".into(); return; }
-        if path.is_empty() { self.status = "Add a message block before running automation".into(); return; }
+        if self.automation.loops == 0 {
+            self.status = "Set the loop count above zero before running".into();
+            return;
+        }
+        if path.is_empty() {
+            self.status = "Add a message block before running automation".into();
+            return;
+        }
         self.automation_queue.clear();
-        for _ in 0..self.automation.loops.min(100) { self.automation_queue.extend(path.iter().cloned()); }
+        for _ in 0..self.automation.loops.min(100) {
+            self.automation_queue.extend(path.iter().cloned());
+        }
         self.automation_running = true;
         self.automation_open = false;
-        self.status = format!("Running automation · {} messages queued", self.automation_queue.len());
+        self.status = format!(
+            "Running automation · {} messages queued",
+            self.automation_queue.len()
+        );
         self.submit_next_automation();
     }
     fn submit_next_automation(&mut self) {
@@ -349,7 +585,9 @@ impl App {
         }
     }
     fn delete_automation_block(&mut self, index: usize) {
-        if index >= self.automation.blocks.len() { return; }
+        if index >= self.automation.blocks.len() {
+            return;
+        }
         self.automation.blocks.remove(index);
         for block in &mut self.automation.blocks {
             block.next = match block.next {
@@ -359,18 +597,32 @@ impl App {
             };
         }
         if self.automation.blocks.is_empty() {
-            self.automation.blocks.push(automation::MessageBlock { message: String::new(), next: None });
+            self.automation.blocks.push(automation::MessageBlock {
+                message: String::new(),
+                next: None,
+            });
         }
-        self.automation_selected = self.automation_selected.min(self.automation.blocks.len() - 1);
+        self.automation_selected = self
+            .automation_selected
+            .min(self.automation.blocks.len() - 1);
         self.automation_connect_from = self.automation_connect_from.and_then(|from| {
-            if from == index { None } else if from > index { Some(from - 1) } else { Some(from) }
+            if from == index {
+                None
+            } else if from > index {
+                Some(from - 1)
+            } else {
+                Some(from)
+            }
         });
         self.automation_last_click = None;
         self.save_automation();
         self.status = format!("Deleted block {}", index + 1);
     }
     pub(crate) fn save_automation(&mut self) {
-        self.status = match automation::save(&self.automation) { Ok(()) => "Automation saved".into(), Err(error) => format!("Could not save automation: {error}") };
+        self.status = match automation::save(&self.automation) {
+            Ok(()) => "Automation saved".into(),
+            Err(error) => format!("Could not save automation: {error}"),
+        };
     }
 
     pub(crate) fn open_provider_picker(&mut self) {
@@ -381,7 +633,9 @@ impl App {
         self.status = "Choose an AI provider".into();
     }
     fn choose_provider(&mut self, index: usize) {
-        if index >= PROVIDERS.len() { return; }
+        if index >= PROVIDERS.len() {
+            return;
+        }
         self.provider_selected = index;
         self.provider_picker = false;
         let provider = PROVIDERS[index];
@@ -415,18 +669,22 @@ impl App {
         self.config.base_url = provider.base_url.to_string();
         self.config.model.clear();
         self.config.api_key = key;
-        self.config.providers.insert(provider.name.to_string(), ProviderProfile {
-            base_url: self.config.base_url.clone(),
-            model: String::new(),
-            api_key: self.config.api_key.clone(),
-        });
+        self.config.providers.insert(
+            provider.name.to_string(),
+            ProviderProfile {
+                base_url: self.config.base_url.clone(),
+                model: String::new(),
+                api_key: self.config.api_key.clone(),
+            },
+        );
         match save_config(&self.config) {
             Ok(()) => {
                 self.provider_key_modal = false;
                 self.provider_picker = false;
                 self.provider_key_input.clear();
                 self.status = format!("{} is ready to use", provider.name);
-                self.logs.push(format!("{} provider configured.", provider.name));
+                self.logs
+                    .push(format!("{} provider configured.", provider.name));
                 self.fetch_provider_models();
             }
             Err(error) => self.status = format!("Could not save provider: {error}"),
@@ -434,7 +692,10 @@ impl App {
     }
     pub(crate) fn set_thinking_level(&mut self, level: &str) {
         if !crate::chat::supports_thinking(&self.config) {
-            self.status = format!("Thinking levels are not supported by {} / {}.", self.config.provider, self.config.model);
+            self.status = format!(
+                "Thinking levels are not supported by {} / {}.",
+                self.config.provider, self.config.model
+            );
             return;
         }
         if !["low", "medium", "high"].contains(&level) {
@@ -445,7 +706,8 @@ impl App {
         match save_config(&self.config) {
             Ok(()) => {
                 self.status = format!("Thinking level set to {level}");
-                self.logs.push(format!("Thinking level changed to {level}."));
+                self.logs
+                    .push(format!("Thinking level changed to {level}."));
             }
             Err(error) => self.status = format!("Could not save thinking level: {error}"),
         }
@@ -468,18 +730,26 @@ impl App {
                 profile.model = self.config.model.clone();
             }
             match save_config(&self.config) {
-                Ok(()) => { self.model_picker = false; self.status = format!("{} model selected: {}", self.config.provider, model.id); self.logs.push(format!("Model changed to {}.", model.id)); }
+                Ok(()) => {
+                    self.model_picker = false;
+                    self.status = format!("{} model selected: {}", self.config.provider, model.id);
+                    self.logs.push(format!("Model changed to {}.", model.id));
+                }
                 Err(error) => self.status = format!("Could not save model: {error}"),
             }
         }
     }
     fn resolve_question_answer(&self, text: &str) -> String {
         let trimmed = text.trim();
-        if self.custom_answer_mode { return trimmed.to_string(); }
+        if self.custom_answer_mode {
+            return trimmed.to_string();
+        }
         if let Ok(number) = trimmed.parse::<usize>() {
             if number > 0 {
                 if let Some(question) = &self.pending_question {
-                    if number <= question.options.len() { return question.options[number - 1].clone(); }
+                    if number <= question.options.len() {
+                        return question.options[number - 1].clone();
+                    }
                 }
             }
         }
@@ -488,42 +758,83 @@ impl App {
     fn poll_reply(&mut self) {
         while let Ok(reply) = self.rx.try_recv() {
             match reply {
-                Reply::Question { prompt, options, answer_tx } => {
+                Reply::Question {
+                    prompt,
+                    options,
+                    answer_tx,
+                } => {
                     self.busy = false;
                     self.status = "Waiting for your answer".into();
                     self.logs.push("Agent asked a question.".into());
-                    let transcript = format!("Question: {}\n{}", prompt, options.iter().enumerate().map(|(i, option)| format!("{}. {}", i + 1, option)).collect::<Vec<_>>().join("\n"));
+                    let transcript = format!(
+                        "Question: {}\n{}",
+                        prompt,
+                        options
+                            .iter()
+                            .enumerate()
+                            .map(|(i, option)| format!("{}. {}", i + 1, option))
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    );
                     self.messages.push(Message::new("assistant", transcript));
                     let is_continue = prompt.to_lowercase().contains("continue")
-                        || options.iter().any(|option| option.to_lowercase().contains("continue"));
+                        || options
+                            .iter()
+                            .any(|option| option.to_lowercase().contains("continue"));
                     self.pending_question = Some(PendingQuestion { prompt, options });
                     self.pending_continue = is_continue;
-                    self.continue_deadline = if is_continue { Some(Instant::now() + Duration::from_secs(10)) } else { None };
-                    if is_continue { self.status = "Press Enter to continue · automatic in 10 seconds".into(); }
+                    self.continue_deadline = if is_continue {
+                        Some(Instant::now() + Duration::from_secs(10))
+                    } else {
+                        None
+                    };
+                    if is_continue {
+                        self.status = "Press Enter to continue · automatic in 10 seconds".into();
+                    }
                     self.question_answer_tx = Some(answer_tx);
                     self.custom_answer_mode = false;
                 }
-                Reply::SessionTitle { path, title } => {
-                    match sessions::set_title(&path, &title) {
-                        Ok(()) => self.logs.push(format!("Session named: {title}")),
-                        Err(error) => self.logs.push(format!("Could not save session title: {error}")),
+                Reply::SessionTitle { path, title } => match sessions::set_title(&path, &title) {
+                    Ok(()) => self.logs.push(format!("Session named: {title}")),
+                    Err(error) => self
+                        .logs
+                        .push(format!("Could not save session title: {error}")),
+                },
+                Reply::Models(result) => match result {
+                    Ok(models) if models.is_empty() => {
+                        self.status = format!(
+                            "No compatible chat models are available for {}.",
+                            self.config.provider
+                        )
                     }
-                }
-                Reply::Models(result) => {
-                    match result {
-                        Ok(models) if models.is_empty() => self.status = format!("No compatible chat models are available for {}.", self.config.provider),
-                        Ok(models) => {
-                            self.models = models;
-                            self.model_selected = self.models.iter().position(|model| model.id == self.config.model).unwrap_or(0);
-                            self.model_picker = true;
-                            self.status = format!("{} {} models available", self.models.len(), self.config.provider);
-                        }
-                        Err(error) => { self.status = format!("Could not load {} models: {error}", self.config.provider); self.logs.push(format!("{} model discovery failed.", self.config.provider)); }
+                    Ok(models) => {
+                        self.models = models;
+                        self.model_selected = self
+                            .models
+                            .iter()
+                            .position(|model| model.id == self.config.model)
+                            .unwrap_or(0);
+                        self.model_picker = true;
+                        self.status = format!(
+                            "{} {} models available",
+                            self.models.len(),
+                            self.config.provider
+                        );
                     }
-                }
+                    Err(error) => {
+                        self.status =
+                            format!("Could not load {} models: {error}", self.config.provider);
+                        self.logs
+                            .push(format!("{} model discovery failed.", self.config.provider));
+                    }
+                },
                 Reply::Finished(result) => {
                     self.busy = false;
-                    let duration_ms = self.request_started.take().map(|start| start.elapsed().as_millis() as u64).unwrap_or(0);
+                    let duration_ms = self
+                        .request_started
+                        .take()
+                        .map(|start| start.elapsed().as_millis() as u64)
+                        .unwrap_or(0);
                     let completed_at = chrono::Local::now().format("%H:%M:%S").to_string();
                     self.pending_question = None;
                     self.pending_continue = false;
@@ -535,22 +846,35 @@ impl App {
                             self.tokens += tokens;
                             match usage::record(tokens) {
                                 Ok(stats) => self.usage_stats = stats,
-                                Err(error) => self.logs.push(format!("Could not save token usage: {error}")),
+                                Err(error) => self
+                                    .logs
+                                    .push(format!("Could not save token usage: {error}")),
                             }
                             self.cached += cached;
-                            self.messages.push(Message::assistant_with_metrics(answer, duration_ms, tokens, completed_at.clone()));
+                            self.messages.push(Message::assistant_with_metrics(
+                                answer,
+                                duration_ms,
+                                tokens,
+                                completed_at.clone(),
+                            ));
                             self.persist_current_session();
                             self.status = "Ready".into();
-                            self.logs.push("Response received. Bunny is resting.".into());
+                            self.logs
+                                .push("Response received. Bunny is resting.".into());
                         }
                         Err(error) => {
-                            self.messages.push(Message::new("assistant", format!("Request failed: {error}")));
+                            self.messages.push(Message::new(
+                                "assistant",
+                                format!("Request failed: {error}"),
+                            ));
                             self.persist_current_session();
                             self.status = "Request failed".into();
                             self.logs.push("Request failed.".into());
                         }
                     }
-                    if self.automation_running { self.submit_next_automation(); }
+                    if self.automation_running {
+                        self.submit_next_automation();
+                    }
                 }
             }
         }
@@ -559,16 +883,31 @@ impl App {
     pub(crate) fn open_system_prompt_editor(&mut self) {
         let path = system_prompt::prompt_path();
         match fs::read_to_string(&path) {
-            Ok(prompt) => { self.system_prompt_text = prompt; self.system_prompt_editor = true; self.status = format!("Editing {}", path.display()); }
-            Err(error) => { self.messages.push(Message::new("assistant", format!("Could not open {}: {error}", path.display()))); }
+            Ok(prompt) => {
+                self.system_prompt_text = prompt;
+                self.system_prompt_editor = true;
+                self.status = format!("Editing {}", path.display());
+            }
+            Err(error) => {
+                self.messages.push(Message::new(
+                    "assistant",
+                    format!("Could not open {}: {error}", path.display()),
+                ));
+            }
         }
     }
 
     fn save_system_prompt(&mut self) {
         let path = system_prompt::prompt_path();
         match fs::write(&path, &self.system_prompt_text) {
-            Ok(()) => { self.system_prompt_editor = false; self.status = "System prompt saved".into(); self.logs.push("System prompt updated.".into()); }
-            Err(error) => { self.status = format!("Could not save system prompt: {error}"); }
+            Ok(()) => {
+                self.system_prompt_editor = false;
+                self.status = "System prompt saved".into();
+                self.logs.push("System prompt updated.".into());
+            }
+            Err(error) => {
+                self.status = format!("Could not save system prompt: {error}");
+            }
         }
     }
 
@@ -591,29 +930,58 @@ impl App {
         self.status = "Choose a saved conversation".into();
     }
     pub(crate) fn choose_project(&mut self) {
-        let path = if self.project_input.trim().is_empty() { self.project_list.get(self.project_selected).cloned() }
-            else { Some(PathBuf::from(self.project_input.trim())) };
-        let Some(path) = path else { self.status = "Enter a project folder path or select a project".into(); return; };
+        let path = if self.project_input.trim().is_empty() {
+            self.project_list.get(self.project_selected).cloned()
+        } else {
+            Some(PathBuf::from(self.project_input.trim()))
+        };
+        let Some(path) = path else {
+            self.status = "Enter a project folder path or select a project".into();
+            return;
+        };
         match sessions::create_project(&path) {
             Ok(()) => {
-                self.project_path = Some(path.clone()); self.project_picker = false; self.project_input.clear();
-                self.messages.clear(); self.active_session_path = None; self.conversation_scroll = None; self.status = format!("Project opened: {}", path.display());
-                self.logs.push(format!("Project opened: {}", path.display()));
+                self.project_path = Some(path.clone());
+                self.project_picker = false;
+                self.project_input.clear();
+                self.messages.clear();
+                self.active_session_path = None;
+                self.conversation_scroll = None;
+                self.status = format!("Project opened: {}", path.display());
+                self.logs
+                    .push(format!("Project opened: {}", path.display()));
             }
             Err(error) => self.status = format!("Could not open project folder: {error}"),
         }
     }
-    pub(crate) fn load_selected_session(&mut self) {        let Some(entry) = self.session_list.get(self.session_selected) else { return; };
+    pub(crate) fn load_selected_session(&mut self) {
+        let Some(entry) = self.session_list.get(self.session_selected) else {
+            return;
+        };
         match sessions::load_session(&entry.path) {
-            Ok(data) => { self.messages = data.messages; self.active_session_path = Some(entry.path.clone()); self.conversation_scroll = None; self.session_picker = false; self.status = format!("Loaded conversation: {}", data.title); self.logs.push(format!("Conversation loaded: {}", data.title)); }
+            Ok(data) => {
+                self.messages = data.messages;
+                self.active_session_path = Some(entry.path.clone());
+                self.conversation_scroll = None;
+                self.session_picker = false;
+                self.status = format!("Loaded conversation: {}", data.title);
+                self.logs
+                    .push(format!("Conversation loaded: {}", data.title));
+            }
             Err(error) => self.status = format!("Could not load conversation: {error}"),
         }
     }
 
     pub(crate) fn persist_current_session(&mut self) {
-        if self.messages.is_empty() { return; }
-        let title = self.messages.iter().find(|m| m.role == "user")
-            .map(|m| m.content.chars().take(56).collect::<String>()).unwrap_or_else(|| "Conversation".into());
+        if self.messages.is_empty() {
+            return;
+        }
+        let title = self
+            .messages
+            .iter()
+            .find(|m| m.role == "user")
+            .map(|m| m.content.chars().take(56).collect::<String>())
+            .unwrap_or_else(|| "Conversation".into());
         let result = if let Some(directory) = self.active_session_path.as_ref() {
             sessions::save_current(directory, &self.messages).map(|_| directory.clone())
         } else {
@@ -626,7 +994,10 @@ impl App {
     }
 
     pub(crate) fn start_new_session(&mut self) {
-        if self.busy { self.status = "Wait for the current response before starting a new session".into(); return; }
+        if self.busy {
+            self.status = "Wait for the current response before starting a new session".into();
+            return;
+        }
         if !self.messages.is_empty() {
             self.persist_current_session();
             self.logs.push("Saved current conversation.".into());
@@ -634,13 +1005,18 @@ impl App {
         self.messages.clear();
         self.active_session_path = None;
         self.conversation_scroll = None;
-        self.tokens = 0; self.cached = 0;
-        self.status = "New conversation started".into(); self.logs.push("Started a new conversation.".into());
+        self.tokens = 0;
+        self.cached = 0;
+        self.status = "New conversation started".into();
+        self.logs.push("Started a new conversation.".into());
     }
 
     fn save_setup(&mut self) {
         self.config.provider = self.setup_values[0].trim().to_string();
-        self.config.base_url = self.setup_values[1].trim().trim_end_matches('/').to_string();
+        self.config.base_url = self.setup_values[1]
+            .trim()
+            .trim_end_matches('/')
+            .to_string();
         self.config.model = self.setup_values[2].trim().to_string();
         self.config.api_key = self.setup_values[3].trim().to_string();
         if self.config.provider.is_empty()
@@ -652,7 +1028,11 @@ impl App {
             return;
         }
         match save_config(&self.config) {
-            Ok(()) => { self.setup = false; self.status = "Provider configured".into(); self.logs.push("Provider configuration saved.".into()); }
+            Ok(()) => {
+                self.setup = false;
+                self.status = "Provider configured".into();
+                self.logs.push("Provider configuration saved.".into());
+            }
             Err(e) => self.status = format!("Could not save config: {e}"),
         }
     }
@@ -673,107 +1053,238 @@ fn run(app: &mut App) -> io::Result<()> {
     execute!(io::stdout(), EnableMouseCapture)?;
     let result = loop {
         app.poll_reply();
-        if app.pending_continue && !app.busy && app.continue_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+        if app.pending_continue
+            && !app.busy
+            && app
+                .continue_deadline
+                .is_some_and(|deadline| Instant::now() >= deadline)
+        {
             app.input = "continue working".into();
             app.submit();
         }
         terminal.draw(|f| draw(f, app))?;
-        if app.should_quit { break Ok(()); }
+        if app.should_quit {
+            break Ok(());
+        }
         if event::poll(Duration::from_millis(100))? {
             match event::read()? {
                 Event::Key(key) if key.kind == event::KeyEventKind::Press => {
-                    if key.code != KeyCode::Esc { escape_pressed_at = None; }
-                    if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+                    if key.code != KeyCode::Esc {
+                        escape_pressed_at = None;
+                    }
+                    if key.modifiers.contains(KeyModifiers::CONTROL)
+                        && key.code == KeyCode::Char('c')
+                    {
                         app.should_quit = true;
                     } else if app.automation_open {
                         if app.automation_editing {
                             match key.code {
-                                KeyCode::Esc => { app.automation_editing = false; app.automation_input.clear(); }
-                                KeyCode::Enter => { if let Some(block) = app.automation.blocks.get_mut(app.automation_selected) { block.message = app.automation_input.clone(); } app.automation_editing = false; app.automation_input.clear(); app.save_automation(); }
-                                KeyCode::Backspace => { app.automation_input.pop(); }
+                                KeyCode::Esc => {
+                                    app.automation_editing = false;
+                                    app.automation_input.clear();
+                                }
+                                KeyCode::Enter => {
+                                    if let Some(block) =
+                                        app.automation.blocks.get_mut(app.automation_selected)
+                                    {
+                                        block.message = app.automation_input.clone();
+                                    }
+                                    app.automation_editing = false;
+                                    app.automation_input.clear();
+                                    app.save_automation();
+                                }
+                                KeyCode::Backspace => {
+                                    app.automation_input.pop();
+                                }
                                 KeyCode::Char(c) => app.automation_input.push(c),
                                 _ => {}
                             }
                         } else {
                             match key.code {
                                 KeyCode::Esc => app.automation_open = false,
-                                KeyCode::PageUp => app.automation_selected = app.automation_selected.saturating_sub(5),
-                                KeyCode::PageDown => app.automation_selected = (app.automation_selected + 5).min(app.automation.blocks.len().saturating_sub(1)),
+                                KeyCode::PageUp => {
+                                    app.automation_selected =
+                                        app.automation_selected.saturating_sub(5)
+                                }
+                                KeyCode::PageDown => {
+                                    app.automation_selected = (app.automation_selected + 5)
+                                        .min(app.automation.blocks.len().saturating_sub(1))
+                                }
                                 KeyCode::Home => app.automation_selected = 0,
-                                KeyCode::End => app.automation_selected = app.automation.blocks.len().saturating_sub(1),
-                                KeyCode::Up => app.automation_selected = app.automation_selected.saturating_sub(1),
-                                KeyCode::Down => app.automation_selected = (app.automation_selected + 1).min(app.automation.blocks.len().saturating_sub(1)),
-                                KeyCode::Char('a') => { app.automation.blocks.push(automation::MessageBlock { message: String::new(), next: None }); app.automation_selected = app.automation.blocks.len()-1; app.automation_editing = true; }
-                                KeyCode::Char('e') | KeyCode::Enter => { app.automation_input = app.automation.blocks.get(app.automation_selected).map(|b| b.message.clone()).unwrap_or_default(); app.automation_editing = true; }
-                                KeyCode::Right => { app.automation.loops = (app.automation.loops + 1).min(100); app.save_automation(); }
-                                KeyCode::Left => { app.automation.loops = app.automation.loops.saturating_sub(1); if app.automation.loops == 0 && app.automation_running { app.automation_queue.clear(); app.automation_running = false; app.status = "Automation stopped".into(); } app.save_automation(); }
+                                KeyCode::End => {
+                                    app.automation_selected =
+                                        app.automation.blocks.len().saturating_sub(1)
+                                }
+                                KeyCode::Up => {
+                                    app.automation_selected =
+                                        app.automation_selected.saturating_sub(1)
+                                }
+                                KeyCode::Down => {
+                                    app.automation_selected = (app.automation_selected + 1)
+                                        .min(app.automation.blocks.len().saturating_sub(1))
+                                }
+                                KeyCode::Char('a') => {
+                                    app.automation.blocks.push(automation::MessageBlock {
+                                        message: String::new(),
+                                        next: None,
+                                    });
+                                    app.automation_selected = app.automation.blocks.len() - 1;
+                                    app.automation_editing = true;
+                                }
+                                KeyCode::Char('e') | KeyCode::Enter => {
+                                    app.automation_input = app
+                                        .automation
+                                        .blocks
+                                        .get(app.automation_selected)
+                                        .map(|b| b.message.clone())
+                                        .unwrap_or_default();
+                                    app.automation_editing = true;
+                                }
+                                KeyCode::Right => {
+                                    app.automation.loops = (app.automation.loops + 1).min(100);
+                                    app.save_automation();
+                                }
+                                KeyCode::Left => {
+                                    app.automation.loops = app.automation.loops.saturating_sub(1);
+                                    if app.automation.loops == 0 && app.automation_running {
+                                        app.automation_queue.clear();
+                                        app.automation_running = false;
+                                        app.status = "Automation stopped".into();
+                                    }
+                                    app.save_automation();
+                                }
                                 KeyCode::Char('s') => app.save_automation(),
                                 KeyCode::Char('r') => app.run_automation(),
                                 _ => {}
                             }
                         }
                     } else if app.system_prompt_editor {
-                        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('s') {
+                        if key.modifiers.contains(KeyModifiers::CONTROL)
+                            && key.code == KeyCode::Char('s')
+                        {
                             app.save_system_prompt();
                         } else {
                             match key.code {
-                                KeyCode::Esc => { app.system_prompt_editor = false; app.system_prompt_text.clear(); app.status = "System prompt editing cancelled".into(); }
-                                KeyCode::PageUp => app.overlay_scroll = app.overlay_scroll.saturating_sub(10),
-                                KeyCode::PageDown => app.overlay_scroll = app.overlay_scroll.saturating_add(10),
+                                KeyCode::Esc => {
+                                    app.system_prompt_editor = false;
+                                    app.system_prompt_text.clear();
+                                    app.status = "System prompt editing cancelled".into();
+                                }
+                                KeyCode::PageUp => {
+                                    app.overlay_scroll = app.overlay_scroll.saturating_sub(10)
+                                }
+                                KeyCode::PageDown => {
+                                    app.overlay_scroll = app.overlay_scroll.saturating_add(10)
+                                }
                                 KeyCode::Home => app.overlay_scroll = 0,
                                 KeyCode::End => app.overlay_scroll = u16::MAX,
                                 KeyCode::Enter => app.system_prompt_text.push('\n'),
-                                KeyCode::Backspace => { app.system_prompt_text.pop(); }
-                                KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => app.system_prompt_text.push(c),
+                                KeyCode::Backspace => {
+                                    app.system_prompt_text.pop();
+                                }
+                                KeyCode::Char(c)
+                                    if !key.modifiers.contains(KeyModifiers::CONTROL) =>
+                                {
+                                    app.system_prompt_text.push(c)
+                                }
                                 _ => {}
                             }
                         }
                     } else if app.stats_open {
                         match key.code {
                             KeyCode::Esc | KeyCode::Enter => app.stats_open = false,
-                            KeyCode::PageUp | KeyCode::Up => app.overlay_scroll = app.overlay_scroll.saturating_sub(5),
-                            KeyCode::PageDown | KeyCode::Down => app.overlay_scroll = app.overlay_scroll.saturating_add(5),
+                            KeyCode::PageUp | KeyCode::Up => {
+                                app.overlay_scroll = app.overlay_scroll.saturating_sub(5)
+                            }
+                            KeyCode::PageDown | KeyCode::Down => {
+                                app.overlay_scroll = app.overlay_scroll.saturating_add(5)
+                            }
                             KeyCode::Home => app.overlay_scroll = 0,
                             KeyCode::End => app.overlay_scroll = u16::MAX,
                             _ => {}
                         }
                     } else if app.project_picker {
                         match key.code {
-                            KeyCode::Esc => { app.project_picker = false; app.project_input.clear(); }
-                            KeyCode::Up => app.project_selected = app.project_selected.saturating_sub(1),
-                            KeyCode::Down => app.project_selected = (app.project_selected + 1).min(app.project_list.len().saturating_sub(1)),
-                            KeyCode::PageUp => app.project_selected = app.project_selected.saturating_sub(8),
-                            KeyCode::PageDown => app.project_selected = (app.project_selected + 8).min(app.project_list.len().saturating_sub(1)),
+                            KeyCode::Esc => {
+                                app.project_picker = false;
+                                app.project_input.clear();
+                            }
+                            KeyCode::Up => {
+                                app.project_selected = app.project_selected.saturating_sub(1)
+                            }
+                            KeyCode::Down => {
+                                app.project_selected = (app.project_selected + 1)
+                                    .min(app.project_list.len().saturating_sub(1))
+                            }
+                            KeyCode::PageUp => {
+                                app.project_selected = app.project_selected.saturating_sub(8)
+                            }
+                            KeyCode::PageDown => {
+                                app.project_selected = (app.project_selected + 8)
+                                    .min(app.project_list.len().saturating_sub(1))
+                            }
                             KeyCode::Home => app.project_selected = 0,
-                            KeyCode::End => app.project_selected = app.project_list.len().saturating_sub(1),
+                            KeyCode::End => {
+                                app.project_selected = app.project_list.len().saturating_sub(1)
+                            }
                             KeyCode::Enter => app.choose_project(),
-                            KeyCode::Backspace => { app.project_input.pop(); }
+                            KeyCode::Backspace => {
+                                app.project_input.pop();
+                            }
                             KeyCode::Char(c) => app.project_input.push(c),
                             _ => {}
                         }
                     } else if app.session_picker {
                         match key.code {
                             KeyCode::Esc => app.session_picker = false,
-                            KeyCode::Up => app.session_selected = app.session_selected.saturating_sub(1),
-                            KeyCode::Down => app.session_selected = (app.session_selected + 1).min(app.session_list.len().saturating_sub(1)),
-                            KeyCode::PageUp => app.session_selected = app.session_selected.saturating_sub(8),
-                            KeyCode::PageDown => app.session_selected = (app.session_selected + 8).min(app.session_list.len().saturating_sub(1)),
+                            KeyCode::Up => {
+                                app.session_selected = app.session_selected.saturating_sub(1)
+                            }
+                            KeyCode::Down => {
+                                app.session_selected = (app.session_selected + 1)
+                                    .min(app.session_list.len().saturating_sub(1))
+                            }
+                            KeyCode::PageUp => {
+                                app.session_selected = app.session_selected.saturating_sub(8)
+                            }
+                            KeyCode::PageDown => {
+                                app.session_selected = (app.session_selected + 8)
+                                    .min(app.session_list.len().saturating_sub(1))
+                            }
                             KeyCode::Home => app.session_selected = 0,
-                            KeyCode::End => app.session_selected = app.session_list.len().saturating_sub(1),
+                            KeyCode::End => {
+                                app.session_selected = app.session_list.len().saturating_sub(1)
+                            }
                             KeyCode::Enter => app.load_selected_session(),
                             _ => {}
                         }
                     } else if app.model_picker {
                         match key.code {
-                            KeyCode::Esc => { app.model_picker = false; app.status = "Model selection closed".into(); }
-                            KeyCode::Up => app.model_selected = app.model_selected.saturating_sub(1),
-                            KeyCode::Down => app.model_selected = (app.model_selected + 1).min(app.models.len().saturating_sub(1)),
-                            KeyCode::PageUp => app.model_selected = app.model_selected.saturating_sub(8),
-                            KeyCode::PageDown => app.model_selected = (app.model_selected + 8).min(app.models.len().saturating_sub(1)),
+                            KeyCode::Esc => {
+                                app.model_picker = false;
+                                app.status = "Model selection closed".into();
+                            }
+                            KeyCode::Up => {
+                                app.model_selected = app.model_selected.saturating_sub(1)
+                            }
+                            KeyCode::Down => {
+                                app.model_selected =
+                                    (app.model_selected + 1).min(app.models.len().saturating_sub(1))
+                            }
+                            KeyCode::PageUp => {
+                                app.model_selected = app.model_selected.saturating_sub(8)
+                            }
+                            KeyCode::PageDown => {
+                                app.model_selected =
+                                    (app.model_selected + 8).min(app.models.len().saturating_sub(1))
+                            }
                             KeyCode::Home => app.model_selected = 0,
                             KeyCode::End => app.model_selected = app.models.len().saturating_sub(1),
                             KeyCode::Enter => app.select_model(app.model_selected),
-                            KeyCode::Char('r') => { app.model_picker = false; app.fetch_provider_models(); }
+                            KeyCode::Char('r') => {
+                                app.model_picker = false;
+                                app.fetch_provider_models();
+                            }
                             _ => {}
                         }
                     } else if app.provider_key_modal {
@@ -785,17 +1296,32 @@ fn run(app: &mut App) -> io::Result<()> {
                                 app.status = "Provider setup cancelled".into();
                             }
                             KeyCode::Enter => app.save_provider_key(),
-                            KeyCode::Backspace => { app.provider_key_input.pop(); }
+                            KeyCode::Backspace => {
+                                app.provider_key_input.pop();
+                            }
                             KeyCode::Char(c) => app.provider_key_input.push(c),
                             _ => {}
                         }
                     } else if app.provider_picker {
                         match key.code {
-                            KeyCode::Esc => { app.provider_picker = false; app.status = "Provider selection cancelled".into(); }
-                            KeyCode::Up => app.provider_selected = app.provider_selected.saturating_sub(1),
-                            KeyCode::Down => app.provider_selected = (app.provider_selected + 1).min(PROVIDERS.len() - 1),
-                            KeyCode::PageUp => app.provider_selected = app.provider_selected.saturating_sub(8),
-                            KeyCode::PageDown => app.provider_selected = (app.provider_selected + 8).min(PROVIDERS.len() - 1),
+                            KeyCode::Esc => {
+                                app.provider_picker = false;
+                                app.status = "Provider selection cancelled".into();
+                            }
+                            KeyCode::Up => {
+                                app.provider_selected = app.provider_selected.saturating_sub(1)
+                            }
+                            KeyCode::Down => {
+                                app.provider_selected =
+                                    (app.provider_selected + 1).min(PROVIDERS.len() - 1)
+                            }
+                            KeyCode::PageUp => {
+                                app.provider_selected = app.provider_selected.saturating_sub(8)
+                            }
+                            KeyCode::PageDown => {
+                                app.provider_selected =
+                                    (app.provider_selected + 8).min(PROVIDERS.len() - 1)
+                            }
                             KeyCode::Home => app.provider_selected = 0,
                             KeyCode::End => app.provider_selected = PROVIDERS.len() - 1,
                             KeyCode::Enter => app.choose_provider(app.provider_selected),
@@ -806,27 +1332,50 @@ fn run(app: &mut App) -> io::Result<()> {
                             KeyCode::Esc => app.setup = false,
                             KeyCode::Tab => app.setup_field = (app.setup_field + 1) % 4,
                             KeyCode::Enter => {
-                                if app.setup_field < 3 { app.setup_field += 1; } else { app.save_setup(); }
+                                if app.setup_field < 3 {
+                                    app.setup_field += 1;
+                                } else {
+                                    app.save_setup();
+                                }
                             }
-                            KeyCode::Backspace => { app.setup_values[app.setup_field].pop(); }
+                            KeyCode::Backspace => {
+                                app.setup_values[app.setup_field].pop();
+                            }
                             KeyCode::Char(c) => app.setup_values[app.setup_field].push(c),
                             _ => {}
                         }
                     } else {
                         match key.code {
                             KeyCode::Enter => app.submit(),
-                            KeyCode::PageUp if app.input.starts_with('/') => app.overlay_scroll = app.overlay_scroll.saturating_sub(5),
-                            KeyCode::PageDown if app.input.starts_with('/') => app.overlay_scroll = app.overlay_scroll.saturating_add(5),
+                            KeyCode::PageUp if app.input.starts_with('/') => {
+                                app.overlay_scroll = app.overlay_scroll.saturating_sub(5)
+                            }
+                            KeyCode::PageDown if app.input.starts_with('/') => {
+                                app.overlay_scroll = app.overlay_scroll.saturating_add(5)
+                            }
                             KeyCode::PageUp => {
-                                let max = ui::conversation_max_scroll(&app.messages, app.busy, app.conversation_rect);
+                                let max = ui::conversation_max_scroll(
+                                    &app.messages,
+                                    app.busy,
+                                    app.conversation_rect,
+                                );
                                 let current = app.conversation_scroll.unwrap_or(max);
-                                app.conversation_scroll = Some(current.saturating_sub(app.conversation_rect.height.saturating_sub(3).max(1)));
+                                app.conversation_scroll = Some(current.saturating_sub(
+                                    app.conversation_rect.height.saturating_sub(3).max(1),
+                                ));
                             }
                             KeyCode::PageDown => {
-                                let max = ui::conversation_max_scroll(&app.messages, app.busy, app.conversation_rect);
+                                let max = ui::conversation_max_scroll(
+                                    &app.messages,
+                                    app.busy,
+                                    app.conversation_rect,
+                                );
                                 let current = app.conversation_scroll.unwrap_or(max);
-                                let next = current.saturating_add(app.conversation_rect.height.saturating_sub(3).max(1));
-                                app.conversation_scroll = if next >= max { None } else { Some(next) };
+                                let next = current.saturating_add(
+                                    app.conversation_rect.height.saturating_sub(3).max(1),
+                                );
+                                app.conversation_scroll =
+                                    if next >= max { None } else { Some(next) };
                             }
                             KeyCode::Home => app.conversation_scroll = Some(0),
                             KeyCode::End => app.conversation_scroll = None,
@@ -835,7 +1384,9 @@ fn run(app: &mut App) -> io::Result<()> {
                                     app.custom_answer_mode = false;
                                     app.input.clear();
                                     escape_pressed_at = None;
-                                } else if escape_pressed_at.is_some_and(|previous| previous.elapsed() <= Duration::from_millis(800)) {
+                                } else if escape_pressed_at.is_some_and(|previous| {
+                                    previous.elapsed() <= Duration::from_millis(800)
+                                }) {
                                     app.input.clear();
                                     app.should_quit = true;
                                 } else {
@@ -843,70 +1394,160 @@ fn run(app: &mut App) -> io::Result<()> {
                                     escape_pressed_at = Some(Instant::now());
                                     app.status = "Press Esc again to return to the terminal".into();
                                 }
-                            },
-                            KeyCode::Backspace => { app.input.pop(); }
+                            }
+                            KeyCode::Backspace => {
+                                app.input.pop();
+                            }
                             KeyCode::Char(c) => app.input.push(c),
                             _ => {}
                         }
                     }
                 }
-                Event::Mouse(mouse) if matches!(mouse.kind, MouseEventKind::ScrollUp | MouseEventKind::ScrollDown) => {
+                Event::Mouse(mouse)
+                    if matches!(
+                        mouse.kind,
+                        MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+                    ) =>
+                {
                     let scroll_up = mouse.kind == MouseEventKind::ScrollUp;
                     if app.input.starts_with('/') && app.pending_question.is_none() {
-                        app.overlay_scroll = if scroll_up { app.overlay_scroll.saturating_sub(3) } else { app.overlay_scroll.saturating_add(3) };
-                    } else if app.automation_open && !app.automation_editing {
-                        app.automation_selected = if scroll_up { app.automation_selected.saturating_sub(3) } else { (app.automation_selected + 3).min(app.automation.blocks.len().saturating_sub(1)) };
-                    } else if app.system_prompt_editor || app.stats_open {
-                        app.overlay_scroll = if scroll_up { app.overlay_scroll.saturating_sub(3) } else { app.overlay_scroll.saturating_add(3) };
-                    } else if app.session_picker {
-                        app.session_selected = if scroll_up { app.session_selected.saturating_sub(3) } else { (app.session_selected + 3).min(app.session_list.len().saturating_sub(1)) };
-                    } else if app.project_picker {
-                        app.project_selected = if scroll_up { app.project_selected.saturating_sub(3) } else { (app.project_selected + 3).min(app.project_list.len().saturating_sub(1)) };
-                    } else if app.model_picker {
-                        app.model_selected = if scroll_up { app.model_selected.saturating_sub(3) } else { (app.model_selected + 3).min(app.models.len().saturating_sub(1)) };
-                    } else if app.provider_picker {
-                        app.provider_selected = if scroll_up { app.provider_selected.saturating_sub(3) } else { (app.provider_selected + 3).min(PROVIDERS.len() - 1) };
-                    } else {
-                    let in_conversation = mouse.column >= app.conversation_rect.x
-                        && mouse.column < app.conversation_rect.right()
-                        && mouse.row >= app.conversation_rect.y
-                        && mouse.row < app.conversation_rect.bottom();
-                    if in_conversation && !app.setup && !app.provider_picker && !app.provider_key_modal
-                        && !app.model_picker && !app.session_picker && !app.project_picker
-                        && !app.stats_open && !app.system_prompt_editor {
-                        let max = ui::conversation_max_scroll(&app.messages, app.busy, app.conversation_rect);
-                        let current = app.conversation_scroll.unwrap_or(max);
-                        let next = match mouse.kind {
-                            MouseEventKind::ScrollUp => current.saturating_sub(3),
-                            MouseEventKind::ScrollDown => current.saturating_add(3),
-                            _ => current,
+                        app.overlay_scroll = if scroll_up {
+                            app.overlay_scroll.saturating_sub(3)
+                        } else {
+                            app.overlay_scroll.saturating_add(3)
                         };
-                        app.conversation_scroll = if next >= max { None } else { Some(next) };
-                    }
+                    } else if app.automation_open && !app.automation_editing {
+                        app.automation_selected = if scroll_up {
+                            app.automation_selected.saturating_sub(3)
+                        } else {
+                            (app.automation_selected + 3)
+                                .min(app.automation.blocks.len().saturating_sub(1))
+                        };
+                    } else if app.system_prompt_editor || app.stats_open {
+                        app.overlay_scroll = if scroll_up {
+                            app.overlay_scroll.saturating_sub(3)
+                        } else {
+                            app.overlay_scroll.saturating_add(3)
+                        };
+                    } else if app.session_picker {
+                        app.session_selected = if scroll_up {
+                            app.session_selected.saturating_sub(3)
+                        } else {
+                            (app.session_selected + 3).min(app.session_list.len().saturating_sub(1))
+                        };
+                    } else if app.project_picker {
+                        app.project_selected = if scroll_up {
+                            app.project_selected.saturating_sub(3)
+                        } else {
+                            (app.project_selected + 3).min(app.project_list.len().saturating_sub(1))
+                        };
+                    } else if app.model_picker {
+                        app.model_selected = if scroll_up {
+                            app.model_selected.saturating_sub(3)
+                        } else {
+                            (app.model_selected + 3).min(app.models.len().saturating_sub(1))
+                        };
+                    } else if app.provider_picker {
+                        app.provider_selected = if scroll_up {
+                            app.provider_selected.saturating_sub(3)
+                        } else {
+                            (app.provider_selected + 3).min(PROVIDERS.len() - 1)
+                        };
+                    } else {
+                        let in_conversation = mouse.column >= app.conversation_rect.x
+                            && mouse.column < app.conversation_rect.right()
+                            && mouse.row >= app.conversation_rect.y
+                            && mouse.row < app.conversation_rect.bottom();
+                        if in_conversation
+                            && !app.setup
+                            && !app.provider_picker
+                            && !app.provider_key_modal
+                            && !app.model_picker
+                            && !app.session_picker
+                            && !app.project_picker
+                            && !app.stats_open
+                            && !app.system_prompt_editor
+                        {
+                            let max = ui::conversation_max_scroll(
+                                &app.messages,
+                                app.busy,
+                                app.conversation_rect,
+                            );
+                            let current = app.conversation_scroll.unwrap_or(max);
+                            let next = match mouse.kind {
+                                MouseEventKind::ScrollUp => current.saturating_sub(3),
+                                MouseEventKind::ScrollDown => current.saturating_add(3),
+                                _ => current,
+                            };
+                            app.conversation_scroll = if next >= max { None } else { Some(next) };
+                        }
                     }
                 }
                 Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
                     if app.automation_open && !app.automation_editing {
-                        if let Some((_, index, is_output)) = app.automation_plug_rects.iter().find(|(rect, _, _)| mouse.column >= rect.x && mouse.column < rect.right() && mouse.row >= rect.y && mouse.row < rect.bottom()).copied() {
-                            if is_output { app.automation_connect_from = Some(index); app.status = format!("Choose an input plug for block {}", index + 1); }
-                            else if let Some(from) = app.automation_connect_from.take() {
-                                if from != index && from < app.automation.blocks.len() { app.automation.blocks[from].next = Some(index); app.save_automation(); }
+                        if let Some((_, index, is_output)) = app
+                            .automation_plug_rects
+                            .iter()
+                            .find(|(rect, _, _)| {
+                                mouse.column >= rect.x
+                                    && mouse.column < rect.right()
+                                    && mouse.row >= rect.y
+                                    && mouse.row < rect.bottom()
+                            })
+                            .copied()
+                        {
+                            if is_output {
+                                app.automation_connect_from = Some(index);
+                                app.status =
+                                    format!("Choose an input plug for block {}", index + 1);
+                            } else if let Some(from) = app.automation_connect_from.take() {
+                                if from != index && from < app.automation.blocks.len() {
+                                    app.automation.blocks[from].next = Some(index);
+                                    app.save_automation();
+                                }
                             }
-                        } else if let Some((_, index)) = app.automation_block_rects.iter().find(|(rect, _)| mouse.column >= rect.x && mouse.column < rect.right() && mouse.row >= rect.y && mouse.row < rect.bottom()).copied() {
+                        } else if let Some((_, index)) = app
+                            .automation_block_rects
+                            .iter()
+                            .find(|(rect, _)| {
+                                mouse.column >= rect.x
+                                    && mouse.column < rect.right()
+                                    && mouse.row >= rect.y
+                                    && mouse.row < rect.bottom()
+                            })
+                            .copied()
+                        {
                             let now = Instant::now();
-                            let double_click = app.automation_last_click.as_ref().is_some_and(|(last, at)| *last == index && now.duration_since(*at) <= Duration::from_millis(450));
-                            if double_click { app.delete_automation_block(index); }
-                            else { app.automation_selected = index; app.automation_last_click = Some((index, now)); }
+                            let double_click =
+                                app.automation_last_click
+                                    .as_ref()
+                                    .is_some_and(|(last, at)| {
+                                        *last == index
+                                            && now.duration_since(*at) <= Duration::from_millis(450)
+                                    });
+                            if double_click {
+                                app.delete_automation_block(index);
+                            } else {
+                                app.automation_selected = index;
+                                app.automation_last_click = Some((index, now));
+                            }
                         }
                     } else if app.conversation_button_rect.width > 0
                         && mouse.column >= app.conversation_button_rect.x
                         && mouse.column < app.conversation_button_rect.right()
                         && mouse.row >= app.conversation_button_rect.y
-                        && mouse.row < app.conversation_button_rect.bottom() {
+                        && mouse.row < app.conversation_button_rect.bottom()
+                    {
                         app.open_session_picker();
                     } else if app.pending_question.is_some() {
-                        if let Some(index) = app.question_row_rects.iter().position(|r| mouse.column >= r.x && mouse.column < r.right() && mouse.row >= r.y && mouse.row < r.bottom()) {
-                            let option_count = app.pending_question.as_ref().map_or(0, |q| q.options.len());
+                        if let Some(index) = app.question_row_rects.iter().position(|r| {
+                            mouse.column >= r.x
+                                && mouse.column < r.right()
+                                && mouse.row >= r.y
+                                && mouse.row < r.bottom()
+                        }) {
+                            let option_count =
+                                app.pending_question.as_ref().map_or(0, |q| q.options.len());
                             if index < option_count {
                                 app.input = (index + 1).to_string();
                                 app.submit();
@@ -917,15 +1558,23 @@ fn run(app: &mut App) -> io::Result<()> {
                             }
                         }
                     } else if app.model_picker {
-                        if let Some(index) = app.model_row_rects.iter().position(|r| mouse.column >= r.x && mouse.column < r.right() && mouse.row >= r.y && mouse.row < r.bottom()) {
+                        if let Some(index) = app.model_row_rects.iter().position(|r| {
+                            mouse.column >= r.x
+                                && mouse.column < r.right()
+                                && mouse.row >= r.y
+                                && mouse.row < r.bottom()
+                        }) {
                             let visible = app.model_row_rects.len();
-                            let start = app.model_selected.saturating_sub(visible.saturating_sub(1));
+                            let start =
+                                app.model_selected.saturating_sub(visible.saturating_sub(1));
                             app.select_model(start + index);
                         }
                     } else if app.provider_picker {
                         if let Some((_, index)) = app.provider_row_rects.iter().find(|(r, _)| {
-                            mouse.column >= r.x && mouse.column < r.right()
-                                && mouse.row >= r.y && mouse.row < r.bottom()
+                            mouse.column >= r.x
+                                && mouse.column < r.right()
+                                && mouse.row >= r.y
+                                && mouse.row < r.bottom()
                         }) {
                             app.choose_provider(*index);
                         }
@@ -941,17 +1590,19 @@ fn run(app: &mut App) -> io::Result<()> {
     result
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn provider_presets_are_complete_and_unique() {
-        for (index, provider) in PROVIDERS.iter().enumerate() {            assert!(!provider.name.trim().is_empty());
+        for (index, provider) in PROVIDERS.iter().enumerate() {
+            assert!(!provider.name.trim().is_empty());
             assert!(provider.base_url.starts_with("https://"));
             assert!(!provider.model.trim().is_empty());
-            assert!(!PROVIDERS[..index].iter().any(|other| other.name == provider.name));
+            assert!(!PROVIDERS[..index]
+                .iter()
+                .any(|other| other.name == provider.name));
         }
     }
 
@@ -1035,7 +1686,11 @@ mod tests {
             Message::new("assistant", "**API response** text".into()),
         ];
         let rendered = conversation_lines(&messages, false);
-        let text = rendered.iter().map(|line| line.to_string()).collect::<Vec<_>>().join("\n");
+        let text = rendered
+            .iter()
+            .map(|line| line.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
         assert!(text.contains("You"));
         assert!(text.contains("hello"));
         assert!(text.contains("Lazy Agent"));
@@ -1045,8 +1700,11 @@ mod tests {
     #[test]
     fn conversation_shows_waiting_placeholder_while_api_is_pending() {
         let rendered = conversation_lines(&[], true);
-        let text = rendered.iter().map(|line| line.to_string()).collect::<Vec<_>>().join("\n");
+        let text = rendered
+            .iter()
+            .map(|line| line.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
         assert!(text.contains("Waiting for the API response"));
     }
-
 }
