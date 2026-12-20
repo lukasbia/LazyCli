@@ -30,3 +30,7 @@ base64 = "0.22"
 enigo = "0.6.1"
 xcap = "0.10.2"
 chrono = { version = "0.4", features = ["clock"] }
+
+[[bin]]
+name = "lazy-cli"
+path = "src/main.rs"
