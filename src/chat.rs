@@ -113,6 +113,44 @@ fn request_tool() -> serde_json::Value {
     })
 }
 
+
+fn list_sessions_tool() -> serde_json::Value {
+    serde_json::json!({
+        "type": "function",
+        "function": {
+            "name": "list_sessions",
+            "description": "List archived conversations with numbered indexes. Call this before reading an earlier conversation.",
+            "parameters": {"type":"object","properties":{},"additionalProperties":false}
+        }
+    })
+}
+
+fn read_session_tool() -> serde_json::Value {
+    serde_json::json!({
+        "type": "function",
+        "function": {
+            "name": "read_session",
+            "description": "Read an archived conversation by its 1-based index from list_sessions. Use this to retrieve context from earlier conversations.",
+            "parameters": {
+                "type":"object",
+                "properties":{"index":{"type":"integer","minimum":1,"description":"1-based session index returned by list_sessions"}},
+                "required":["index"],
+                "additionalProperties":false
+            }
+        }
+    })
+}
+
+fn anthropic_list_sessions_tool() -> serde_json::Value {
+    let tool = list_sessions_tool()["function"].clone();
+    serde_json::json!({"name":tool["name"],"description":tool["description"],"input_schema":tool["parameters"]})
+}
+
+fn anthropic_read_session_tool() -> serde_json::Value {
+    let tool = read_session_tool()["function"].clone();
+    serde_json::json!({"name":tool["name"],"description":tool["description"],"input_schema":tool["parameters"]})
+}
+
 fn computer_tool() -> serde_json::Value {
     serde_json::json!({
         "type": "function",
@@ -267,7 +305,7 @@ pub(crate) fn send_chat(
         let mut request_body = serde_json::json!({
             "model": config.model,
             "messages": messages,
-            "tools": [request_tool(), computer_tool(), finalize_work_tool()],
+            "tools": [request_tool(), computer_tool(), list_sessions_tool(), read_session_tool(), finalize_work_tool()],
             "tool_choice": "auto",
             "stream": false
         });
@@ -311,6 +349,11 @@ pub(crate) fn send_chat(
                     crate::computer::ComputerResult { text: execute_request(arguments, &mut terminal_cwd), screenshot_base64: None }
                 } else if name == "computer" {
                     execute_computer(arguments)
+                } else if name == "list_sessions" {
+                    crate::computer::ComputerResult { text: crate::sessions::sessions_for_agent(), screenshot_base64: None }
+                } else if name == "read_session" {
+                    let index = arguments["index"].as_u64().unwrap_or(0) as usize;
+                    crate::computer::ComputerResult { text: crate::sessions::read_session_for_agent(index).unwrap_or_else(|error| error), screenshot_base64: None }
                 } else {
                     crate::computer::ComputerResult { text: format!("Unsupported tool: {name}"), screenshot_base64: None }
                 };
@@ -491,7 +534,7 @@ fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Se
     let mut total_tokens = 0u64;
     let mut cached_tokens = 0u64;
     for _ in 0..8 {
-        let mut request_body = serde_json::json!({"model":config.model,"max_tokens":8192,"system":system,"messages":messages,"tools":[anthropic_request_tool(),anthropic_computer_tool(),anthropic_finalize_tool()]});
+        let mut request_body = serde_json::json!({"model":config.model,"max_tokens":8192,"system":system,"messages":messages,"tools":[anthropic_request_tool(),anthropic_computer_tool(),anthropic_list_sessions_tool(),anthropic_read_session_tool(),anthropic_finalize_tool()]});
         if supports_thinking(config) {
             let budget_tokens = match config.thinking_level.as_str() { "low" => 2048, "high" => 6144, _ => 4096 };
             request_body["thinking"] = serde_json::json!({"type":"enabled","budget_tokens":budget_tokens});
@@ -520,6 +563,11 @@ fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Se
                     crate::computer::ComputerResult { text: execute_request(&tool["input"], &mut terminal_cwd), screenshot_base64: None }
                 } else if name == "computer" {
                     execute_computer(&tool["input"])
+                } else if name == "list_sessions" {
+                    crate::computer::ComputerResult { text: crate::sessions::sessions_for_agent(), screenshot_base64: None }
+                } else if name == "read_session" {
+                    let index = tool["input"]["index"].as_u64().unwrap_or(0) as usize;
+                    crate::computer::ComputerResult { text: crate::sessions::read_session_for_agent(index).unwrap_or_else(|error| error), screenshot_base64: None }
                 } else {
                     crate::computer::ComputerResult { text: format!("Unsupported tool: {name}"), screenshot_base64: None }
                 };
