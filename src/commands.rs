@@ -4,6 +4,7 @@ use crate::{App, Message};
 pub(crate) fn handle(app: &mut App, input: &str) -> bool {
     match input {
         "/project" => { app.open_project_picker(); true }
+        "/automation" => { app.open_automation(); true }
         "/thinking" => {
             if !crate::chat::supports_thinking(&app.config) {
                 app.status = format!("Thinking levels are not supported by {} / {}.", app.config.provider, app.config.model);
@@ -49,7 +50,7 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
             true
         }
         "/help" => {
-            app.messages.push(Message::new("assistant", "Commands: /project, /pastsession, /newsession, /stat, /provider, /models, /thinking, /systempromt, /system, /clear, /help, /quit".into()));
+            app.messages.push(Message::new("assistant", "Commands: /automation, /project, /pastsession, /newsession, /stat, /provider, /models, /thinking, /systempromt, /system, /clear, /help, /quit".into()));
             true
         }
         _ if input.starts_with("/thinking ") => {
