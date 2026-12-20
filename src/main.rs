@@ -1177,7 +1177,7 @@ fn run(app: &mut App) -> io::Result<()> {
                                     app.overlay_scroll = app.overlay_scroll.saturating_add(10)
                                 }
                                 KeyCode::Home => app.overlay_scroll = 0,
-                                KeyCode::End => app.overlay_scroll = u16::MAX,
+                                KeyCode::End => app.overlay_scroll = app.system_prompt_text.lines().count().saturating_sub(1).min(u16::MAX as usize) as u16,
                                 KeyCode::Enter => app.system_prompt_text.push('\n'),
                                 KeyCode::Backspace => {
                                     app.system_prompt_text.pop();
@@ -1200,7 +1200,7 @@ fn run(app: &mut App) -> io::Result<()> {
                                 app.overlay_scroll = app.overlay_scroll.saturating_add(5)
                             }
                             KeyCode::Home => app.overlay_scroll = 0,
-                            KeyCode::End => app.overlay_scroll = u16::MAX,
+                            KeyCode::End => app.overlay_scroll = 17,
                             _ => {}
                         }
                     } else if app.project_picker {
