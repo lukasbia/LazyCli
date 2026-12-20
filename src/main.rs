@@ -208,6 +208,7 @@ pub(crate) struct App {
     pub(crate) conversation_button_rect: Rect,
     pub(crate) conversation_rect: Rect,
     pub(crate) conversation_scroll: Option<u16>,
+    pub(crate) overlay_scroll: u16,
     pub(crate) stats_open: bool,
     pub(crate) system_prompt_editor: bool,
     pub(crate) system_prompt_text: String,
@@ -240,7 +241,7 @@ impl App {
             tx, rx, should_quit: false,
             project_path: None, project_picker: false, project_input: String::new(), project_list: Vec::new(), project_selected: 0,
             session_picker: false, session_list: Vec::new(), session_selected: 0, active_session_path: None,
-            conversation_button_rect: Rect::default(), conversation_rect: Rect::default(), conversation_scroll: None,
+            conversation_button_rect: Rect::default(), conversation_rect: Rect::default(), conversation_scroll: None, overlay_scroll: 0,
             stats_open: false, system_prompt_editor: false, system_prompt_text: String::new(), usage_stats: usage::load(), automation_open: false, automation: automation::load(), automation_selected: 0, automation_editing: false, automation_input: String::new(), automation_connect_from: None, automation_plug_rects: Vec::new(), automation_block_rects: Vec::new(), automation_last_click: None, automation_queue: VecDeque::new(), automation_running: false }
     }
     fn submit(&mut self) {
@@ -713,6 +714,10 @@ fn run(app: &mut App) -> io::Result<()> {
                         } else {
                             match key.code {
                                 KeyCode::Esc => { app.system_prompt_editor = false; app.system_prompt_text.clear(); app.status = "System prompt editing cancelled".into(); }
+                                KeyCode::PageUp => app.overlay_scroll = app.overlay_scroll.saturating_sub(10),
+                                KeyCode::PageDown => app.overlay_scroll = app.overlay_scroll.saturating_add(10),
+                                KeyCode::Home => app.overlay_scroll = 0,
+                                KeyCode::End => app.overlay_scroll = u16::MAX,
                                 KeyCode::Enter => app.system_prompt_text.push('\n'),
                                 KeyCode::Backspace => { app.system_prompt_text.pop(); }
                                 KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => app.system_prompt_text.push(c),
@@ -720,7 +725,14 @@ fn run(app: &mut App) -> io::Result<()> {
                             }
                         }
                     } else if app.stats_open {
-                        if key.code == KeyCode::Esc || key.code == KeyCode::Enter { app.stats_open = false; }
+                        match key.code {
+                            KeyCode::Esc | KeyCode::Enter => app.stats_open = false,
+                            KeyCode::PageUp | KeyCode::Up => app.overlay_scroll = app.overlay_scroll.saturating_sub(5),
+                            KeyCode::PageDown | KeyCode::Down => app.overlay_scroll = app.overlay_scroll.saturating_add(5),
+                            KeyCode::Home => app.overlay_scroll = 0,
+                            KeyCode::End => app.overlay_scroll = u16::MAX,
+                            _ => {}
+                        }
                     } else if app.project_picker {
                         match key.code {
                             KeyCode::Esc => { app.project_picker = false; app.project_input.clear(); }
