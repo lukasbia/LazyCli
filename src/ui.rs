@@ -989,12 +989,18 @@ pub(crate) fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
         return;
     }
 
+    let provider_label = if app.config.provider.is_empty() {
+        "No provider · type / to connect".to_string()
+    } else {
+        format!("{} · {}", app.config.provider, app.config.model)
+    };
     let editor_lines = vec![
         if value.is_empty() {
             Line::from(Span::styled("Type a message...", Style::default().fg(Color::DarkGray)))
         } else {
             Line::from(value.as_str())
         },
+        Line::from(Span::styled(provider_label, Style::default().fg(Color::DarkGray))),
     ];
     frame.render_widget(
         Paragraph::new(Text::from(editor_lines)).wrap(Wrap { trim: false }),
