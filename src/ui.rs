@@ -474,7 +474,6 @@ pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
         ("/connect", "Connect or change AI provider", "AI"),
         ("/model", "Choose an AI model", "AI"),
         ("/thinking", "Adjust reasoning level", "AI"),
-        ("/instructions", "Customize AI instructions", "AI"),
         ("/usage", "View usage statistics", "SETTINGS"),
         ("/help", "Show available commands", "SETTINGS"),
         ("/quit", "Exit Free CLI", "SETTINGS"),
