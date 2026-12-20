@@ -24,6 +24,7 @@ mod commands;
 mod sessions;
 mod usage;
 mod storage;
+mod automation;
 use providers::{fetch_provider_models, parse_provider_models, parse_opencode_models, perplexity_models, gemini_free_model};
 use chat::send_chat;
 use ui::{draw, semantic_color, conversation_lines};
@@ -213,6 +214,11 @@ pub(crate) struct App {
     pub(crate) system_prompt_editor: bool,
     pub(crate) system_prompt_text: String,
     pub(crate) usage_stats: usage::UsageStats,
+    pub(crate) automation_open: bool,
+    pub(crate) automation: automation::Automation,
+    pub(crate) automation_selected: usize,
+    pub(crate) automation_editing: bool,
+    pub(crate) automation_input: String,
 }
 impl App {
     fn new() -> Self {
@@ -231,7 +237,7 @@ impl App {
             project_path: None, project_picker: false, project_input: String::new(), project_list: Vec::new(), project_selected: 0,
             session_picker: false, session_list: Vec::new(), session_selected: 0, active_session_path: None,
             conversation_button_rect: Rect::default(), conversation_rect: Rect::default(), conversation_scroll: None,
-            stats_open: false, system_prompt_editor: false, system_prompt_text: String::new(), usage_stats: usage::load() }
+            stats_open: false, system_prompt_editor: false, system_prompt_text: String::new(), usage_stats: usage::load(), automation_open: false, automation: automation::load(), automation_selected: 0, automation_editing: false, automation_input: String::new() }
     }
     fn submit(&mut self) {
         let text = self.input.trim().to_string();
@@ -288,6 +294,18 @@ impl App {
             let _ = tx.send(Reply::Finished(result));
         });
     }
+    pub(crate) fn open_automation(&mut self) {
+        self.automation = automation::load();
+        if self.automation.blocks.is_empty() { self.automation = automation::Automation::default(); }
+        self.automation_selected = 0;
+        self.automation_open = true;
+        self.automation_editing = false;
+        self.status = "Automation editor".into();
+    }
+    pub(crate) fn save_automation(&mut self) {
+        self.status = match automation::save(&self.automation) { Ok(()) => "Automation saved".into(), Err(error) => format!("Could not save automation: {error}") };
+    }
+
     pub(crate) fn open_provider_picker(&mut self) {
         self.provider_picker = true;
         self.provider_key_modal = false;
@@ -594,6 +612,28 @@ fn run(app: &mut App) -> io::Result<()> {
                     if key.code != KeyCode::Esc { escape_pressed_at = None; }
                     if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
                         app.should_quit = true;
+                    } else if app.automation_open {
+                        if app.automation_editing {
+                            match key.code {
+                                KeyCode::Esc => { app.automation_editing = false; app.automation_input.clear(); }
+                                KeyCode::Enter => { if let Some(block) = app.automation.blocks.get_mut(app.automation_selected) { block.message = app.automation_input.clone(); } app.automation_editing = false; app.automation_input.clear(); app.save_automation(); }
+                                KeyCode::Backspace => { app.automation_input.pop(); }
+                                KeyCode::Char(c) => app.automation_input.push(c),
+                                _ => {}
+                            }
+                        } else {
+                            match key.code {
+                                KeyCode::Esc => app.automation_open = false,
+                                KeyCode::Up => app.automation_selected = app.automation_selected.saturating_sub(1),
+                                KeyCode::Down => app.automation_selected = (app.automation_selected + 1).min(app.automation.blocks.len().saturating_sub(1)),
+                                KeyCode::Char('a') => { app.automation.blocks.push(automation::MessageBlock { message: String::new(), next: None }); app.automation_selected = app.automation.blocks.len()-1; app.automation_editing = true; }
+                                KeyCode::Char('e') | KeyCode::Enter => { app.automation_input = app.automation.blocks.get(app.automation_selected).map(|b| b.message.clone()).unwrap_or_default(); app.automation_editing = true; }
+                                KeyCode::Right => { app.automation.loops = (app.automation.loops + 1).min(100); app.save_automation(); }
+                                KeyCode::Left => { app.automation.loops = app.automation.loops.saturating_sub(1).max(1); app.save_automation(); }
+                                KeyCode::Char('s') => app.save_automation(),
+                                _ => {}
+                            }
+                        }
                     } else if app.system_prompt_editor {
                         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('s') {
                             app.save_system_prompt();
