@@ -65,7 +65,7 @@ fn parse_transcript(raw: &str) -> Vec<Message> {
     let mut role: Option<&str> = None;
     let mut content = Vec::new();
     for line in raw.lines() {
-        if line == "## User" || line == "## LazyAgent" {
+        if line == "## User" || line == "## FreeCli" || line == "## LazyAgent" {
             if let Some(previous) = role.take() {
                 messages.push(Message {
                     role: previous.into(),
