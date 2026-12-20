@@ -493,6 +493,135 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
         frame.render_widget(chat, area);
     }
 }
+pub(crate) fn draw_model_picker(frame: &mut Frame, app: &mut App) {
+    let area = centered_rect(72, 76, frame.area());
+    frame.render_widget(Clear, area);
+    let block = Block::default().borders(Borders::NONE).title(" models · choose a model ");
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    app.model_row_rects.clear();
+
+    let mut lines = vec![
+        Line::from(Span::styled(
+            format!("Available models for {}", app.config.provider),
+            Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::styled(
+            "↑/↓ select   Enter choose   r refresh   Esc close",
+            Style::default().fg(Color::DarkGray),
+        )),
+        Line::from(""),
+    ];
+    let visible = inner.height.saturating_sub(4).max(1) as usize;
+    let start = app.model_selected.saturating_sub(visible.saturating_sub(1));
+    for (index, model) in app.models.iter().enumerate().skip(start).take(visible) {
+        let selected = index == app.model_selected;
+        let mut tags = Vec::new();
+        if model.reasoning { tags.push("reasoning"); }
+        if model.coding { tags.push("coding"); }
+        if model.free { tags.push("free"); }
+        let suffix = if tags.is_empty() { String::new() } else { format!("  · {}", tags.join(" · ")) };
+        lines.push(Line::from(vec![
+            Span::styled(
+                if selected { "› " } else { "  " },
+                Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(model.name.as_str(), Style::default().fg(if selected { Color::White } else { Color::Gray })),
+            Span::styled(suffix, Style::default().fg(Color::DarkGray)),
+        ]));
+        let row = inner.y.saturating_add(3).saturating_add((index - start) as u16);
+        app.model_row_rects.push(Rect { x: inner.x, y: row, width: inner.width, height: 1 });
+    }
+    if app.models.is_empty() {
+        lines.push(Line::from(Span::styled("No models loaded yet.", Style::default().fg(Color::DarkGray))));
+    }
+    frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+}
+
+pub(crate) fn draw_provider_overlay(frame: &mut Frame, app: &mut App) {
+    let area = centered_rect(72, 78, frame.area());
+    frame.render_widget(Clear, area);
+    let title = if app.provider_key_modal {
+        " provider setup · API key "
+    } else {
+        " providers · choose a provider "
+    };
+    let block = Block::default().borders(Borders::NONE).title(title);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    if app.provider_key_modal {
+        let provider = PROVIDERS.get(app.provider_selected).map(|p| p.name).unwrap_or("provider");
+        let masked = "•".repeat(app.provider_key_input.chars().count().min(48));
+        let lines = vec![
+            Line::from(Span::styled(
+                format!("Connect {provider}"),
+                Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+            )),
+            Line::from(Span::styled("Enter the API key for this provider.", Style::default().fg(Color::Gray))),
+            Line::from(""),
+            Line::from(vec![
+                Span::styled("API key  ", Style::default().fg(Color::Gray)),
+                Span::styled(if masked.is_empty() { "› " } else { masked.as_str() }, Style::default().fg(Color::White)),
+            ]),
+            Line::from(""),
+            Line::from(Span::styled("Enter save   Esc cancel", Style::default().fg(Color::DarkGray))),
+        ];
+        frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+        return;
+    }
+
+    app.provider_row_rects.clear();
+    let mut lines = vec![
+        Line::from(Span::styled("Choose an AI provider", Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
+        Line::from(Span::styled("Existing provider credentials are reused when available.", Style::default().fg(Color::DarkGray))),
+        Line::from(""),
+    ];
+    let visible = inner.height.saturating_sub(4).max(1) as usize;
+    let start = app.provider_selected.saturating_sub(visible.saturating_sub(1));
+    for (index, provider) in PROVIDERS.iter().enumerate().skip(start).take(visible) {
+        let selected = index == app.provider_selected;
+        let configured = app.config.providers.contains_key(provider.name);
+        lines.push(Line::from(vec![
+            Span::styled(if selected { "› " } else { "  " }, Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+            Span::styled(provider.name, Style::default().fg(if selected { Color::White } else { Color::Gray })),
+            Span::styled(if configured { "  · configured" } else { "" }, Style::default().fg(Color::DarkGray)),
+        ]));
+        app.provider_row_rects.push((Rect {
+            x: inner.x,
+            y: inner.y.saturating_add(3).saturating_add((index - start) as u16),
+            width: inner.width,
+            height: 1,
+        }, index));
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled("↑/↓ select   Enter continue   Esc close", Style::default().fg(Color::DarkGray))));
+    frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+}
+
+pub(crate) fn draw_custom_answer(frame: &mut Frame, app: &App) {
+    let area = centered_rect(72, 34, frame.area());
+    frame.render_widget(Clear, area);
+    let block = Block::default().borders(Borders::NONE).title(" your answer ");
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let prompt = app.pending_question.as_ref()
+        .map(|question| question.prompt.as_str())
+        .unwrap_or("Enter your answer");
+    let lines = vec![
+        Line::from(Span::styled("Your response", Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
+        Line::from(Span::styled(prompt, Style::default().fg(Color::Gray))),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("> ", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+            Span::styled(app.input.as_str(), Style::default().fg(Color::White)),
+        ]),
+        Line::from(""),
+        Line::from(Span::styled("Enter submit   Esc cancel", Style::default().fg(Color::DarkGray))),
+    ];
+    frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+}
+
 pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
     let commands = [
         ("/new", "Start a fresh conversation", "CONVERSATION"),
