@@ -548,22 +548,23 @@ pub(crate) fn draw_session_picker(frame: &mut Frame, app: &App) {
     frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
 }
 
-pub(crate) fn draw_stats(frame: &mut Frame, app: &App) {
+pub(crate) fn draw_stats(frame: &mut Frame, app: &mut App) {
     let area = centered_rect(84, 82, frame.area());
     frame.render_widget(Clear, area);
     let block = Block::default().borders(Borders::ALL)
         .border_style(Style::default().fg(Color::DarkGray))
-        .title(" LazyAgent · token statistics ");
+        .title(" statistics ");
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
     let months = crate::usage::last_twelve_months(&app.usage_stats);
     let max_tokens = months.iter().map(|(_, tokens)| *tokens).max().unwrap_or(0);
     let mut lines = vec![
-        Line::from(Span::styled("LazyAgent using TUI element \"#\"", Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
+        Line::from(Span::styled("Lazy Agent", Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
         Line::from(Span::styled("Monthly token usage · last 12 months", Style::default().fg(Color::DarkGray))),
         Line::from(""),
     ];
+
     let mut month_labels = vec![Span::raw("      ")];
     for (month, _) in &months {
         let number = month.get(5..7).and_then(|value| value.parse::<usize>().ok()).unwrap_or(1);
@@ -571,6 +572,7 @@ pub(crate) fn draw_stats(frame: &mut Frame, app: &App) {
         month_labels.push(Span::styled(format!("{label:^3} "), Style::default().fg(Color::Gray)));
     }
     lines.push(Line::from(month_labels));
+
     for row in 0..8 {
         let mut spans = vec![Span::styled(format!("{:>3}  ", 8 - row), Style::default().fg(Color::DarkGray))];
         for (_, tokens) in &months {
@@ -579,10 +581,12 @@ pub(crate) fn draw_stats(frame: &mut Frame, app: &App) {
             };
             let active = row >= 8usize.saturating_sub(level) && level > 0;
             let color = if active { Color::White } else { Color::DarkGray };
-            spans.push(Span::styled("#   ", Style::default().fg(color)));
+            // Use the same filled TUI glyph as the Lazy Agent wordmark instead of literal '#'.
+            spans.push(Span::styled("█   ", Style::default().fg(color)));
         }
         lines.push(Line::from(spans));
     }
+
     lines.push(Line::from(""));
     lines.push(Line::from(vec![
         Span::styled("Tokens used across all AI providers: ", Style::default().fg(Color::Gray)),
@@ -594,7 +598,10 @@ pub(crate) fn draw_stats(frame: &mut Frame, app: &App) {
     )));
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled("Grey = no recorded usage   White = recorded usage   Esc = close", Style::default().fg(Color::DarkGray))));
-    frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+    let paragraph = Paragraph::new(Text::from(lines))
+        .alignment(Alignment::Center)
+        .wrap(Wrap { trim: false });
+    frame.render_widget(paragraph, inner);
 }
 
 fn format_tokens(value: u64) -> String {
