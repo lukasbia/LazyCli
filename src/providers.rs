@@ -151,15 +151,16 @@ pub(crate) fn parse_provider_models(provider: &str, body: &serde_json::Value) ->
         let Some(raw_id) = raw_id else { continue };
         let id = raw_id.strip_prefix("models/").unwrap_or(raw_id);
         if id.trim().is_empty() || !is_chat_model(provider, id, item) { continue; }
-        let name = item["name"].as_str()
-            .filter(|name| !name.starts_with("models/"))
+        let name = item["display_name"].as_str()
+            .or_else(|| item["name"].as_str().filter(|name| !name.starts_with("models/")))
             .unwrap_or(id);
         let pricing = &item["pricing"];
         let prompt_free = pricing["prompt"].as_str().is_some_and(|v| v.parse::<f64>().unwrap_or(1.0) == 0.0)
             || pricing["prompt"].as_f64().is_some_and(|v| v == 0.0);
         let completion_free = pricing["completion"].as_str().is_some_and(|v| v.parse::<f64>().unwrap_or(1.0) == 0.0)
             || pricing["completion"].as_f64().is_some_and(|v| v == 0.0);
-        let free = id == "openrouter/free"
+        let free = (provider == "xKiro" && item["access_tier"].as_str() == Some("free"))
+            || id == "openrouter/free"
             || id.ends_with(":free")
             || item["free"].as_bool() == Some(true)
             || (prompt_free && completion_free)
@@ -199,6 +200,10 @@ pub(crate) fn gemini_free_model(id: &str) -> bool {
 }
 
 pub(crate) fn is_chat_model(provider: &str, id: &str, item: &serde_json::Value) -> bool {
+    if provider == "xKiro" {
+        return item["modality"].as_str().is_none_or(|modality| modality == "chat")
+            && !["embedding", "embed", "rerank", "moderation"].iter().any(|part| id.to_ascii_lowercase().contains(part));
+    }
     if provider == "OpenCode" {
         // OpenCode's catalog includes models exposed through several API
         // adapters. Keep entries unless the catalog explicitly rules out
