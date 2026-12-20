@@ -50,21 +50,18 @@ pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
         .map(|path| path.display().to_string())
         .or_else(|| std::env::current_dir().ok().map(|path| path.display().to_string()))
         .unwrap_or_else(|| "Current directory".into());
-    let title = if project.len() > area.width.saturating_sub(18) as usize {
-        format!("{}…", project.chars().rev().take(area.width.saturating_sub(19) as usize).collect::<String>().chars().rev().collect::<String>())
+    let title = if project.len() > area.width.saturating_sub(10) as usize {
+        format!("{}…", project.chars().rev().take(area.width.saturating_sub(11) as usize).collect::<String>().chars().rev().collect::<String>())
     } else {
         project
     };
 
     let mut titlebar = vec![
-        Span::styled("● ", Style::default().fg(Color::Rgb(238, 96, 91))),
-        Span::styled("● ", Style::default().fg(Color::Rgb(240, 190, 75))),
-        Span::styled("● ", Style::default().fg(Color::Rgb(83, 190, 105))),
-        Span::styled("  FreeCli", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+        Span::styled("FreeCli", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
         Span::styled(format!(" — {title}"), Style::default().fg(Color::Gray)),
     ];
     if titlebar.iter().map(Span::width).sum::<usize>() > area.width as usize {
-        titlebar.truncate(4);
+        titlebar.truncate(1);
     }
     frame.render_widget(Paragraph::new(Line::from(titlebar)), Rect {
         x: area.x, y: area.y, width: area.width, height: 1,
@@ -629,7 +626,8 @@ pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
         ("/clear", "Clear the current conversation", "CONVERSATION"),
         ("/project", "Switch or open a project", "WORKSPACE"),
         ("/automations", "Manage automated tasks", "WORKSPACE"),
-        ("/connect", "Connect or change AI provider", "AI"),
+        ("/provider", "Choose or configure an AI provider", "AI"),
+        ("/connect", "Open provider setup", "AI"),
         ("/model", "Choose an AI model", "AI"),
         ("/thinking", "Adjust reasoning level", "AI"),
         ("/usage", "View usage statistics", "SETTINGS"),
