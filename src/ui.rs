@@ -510,11 +510,7 @@ pub(crate) fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
     ];
 
     if app.busy {
-        const FRAMES: [&str; 13] = [
-            ">>>>>>>", "%>>>>>>", "#%>>>>>", "##%>>>>", "###%>>>", "####%>>",
-            "%####%>", "<%####%", "<<%####", "<<<%###", "<<<<%##", "<<<<<%#", "<<<<<<#",
-        ];
-        let animation = FRAMES[(app.tick / 2) % FRAMES.len()];
+        let animation = "<  Lazy Agent  >";
         let spans = animation.chars().map(|pixel| {
             let (symbol, color) = match pixel {
                 '#' => ("█", Color::Gray),
