@@ -5,12 +5,12 @@ use std::{
 };
 
 /// Persistent user data, separate from the executable and source checkout.
-/// Windows: %LOCALAPPDATA%\\LazyAgent; macOS/Linux: platform data directory/LazyAgent.
+/// Windows: %LOCALAPPDATA%\\FreeCli; macOS/Linux: platform data directory/FreeCli.
 pub(crate) fn root() -> PathBuf {
     dirs::data_local_dir()
         .or_else(dirs::data_dir)
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("LazyAgent")
+        .join("FreeCli")
 }
 pub(crate) fn config_path() -> PathBuf {
     root().join("config.toml")
@@ -43,7 +43,7 @@ fn copy_file_if_missing(source: &Path, target: &Path) -> io::Result<()> {
     Ok(())
 }
 fn copy_dir_if_missing(source: &Path, target: &Path) -> io::Result<()> {
-    if !source.is_dir() || target.exists() {
+    if !source.is_dir() {
         return Ok(());
     }
     fs::create_dir_all(target)?;
@@ -64,6 +64,15 @@ fn copy_dir_if_missing(source: &Path, target: &Path) -> io::Result<()> {
 pub(crate) fn initialize() -> io::Result<()> {
     let base = root();
     fs::create_dir_all(&base)?;
+    // Preserve all existing LazyAgent data when upgrading to FreeCli.
+    if let Some(local) = dirs::data_local_dir() {
+        let legacy = local.join("LazyAgent");
+        if legacy != base { copy_dir_if_missing(&legacy, &base)?; }
+    }
+    if let Some(data) = dirs::data_dir() {
+        let legacy = data.join("LazyAgent");
+        if legacy != base { copy_dir_if_missing(&legacy, &base)?; }
+    }
     if let Some(config) = dirs::config_dir() {
         let legacy = config.join("lazy-cli");
         copy_file_if_missing(&legacy.join("config.toml"), &config_path())?;
