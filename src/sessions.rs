@@ -122,8 +122,12 @@ pub(crate) fn read_session_for_agent(index: usize) -> Result<String, String> {
     let mut output = format!("# {}\n\n", entry.title);
     for message in data.messages {
         let role = if message.role == "user" { "User" } else { "Lazy Agent" };
-        output.push_str(&format!("## {role}\n{}\n\n", message.content));
-        if output.chars().count() > 18_000 { output.push_str("\n[Transcript truncated.]"); break; }
+        let remaining = 18_000usize.saturating_sub(output.chars().count());
+        if remaining == 0 { output.push_str("\n[Transcript truncated.]"); break; }
+        let excerpt: String = message.content.chars().take(remaining.saturating_sub(16)).collect();
+        let truncated = excerpt.chars().count() < message.content.chars().count();
+        output.push_str(&format!("## {role}\n{excerpt}\n\n"));
+        if truncated { output.push_str("[Transcript truncated.]"); break; }
     }
     Ok(output)
 }
