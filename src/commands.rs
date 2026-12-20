@@ -23,10 +23,7 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
             if !app.config.provider.is_empty() && !app.config.api_key.is_empty() {
                 app.fetch_provider_models();
             } else {
-                app.messages.push(Message {
-                    role: "assistant".into(),
-                    content: "Connect a provider first with /provider.".into(),
-                });
+                app.messages.push(Message::new("assistant", "Connect a provider first with /provider.".into()));
             }
             true
         }
@@ -37,7 +34,7 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
                 Ok(prompt) => format!("Main system prompt loaded from {} ({} characters).", path.display(), prompt.chars().count()),
                 Err(error) => error,
             };
-            app.messages.push(Message { role: "assistant".into(), content: detail });
+            app.messages.push(Message::new("assistant", detail));
             true
         }
         "/quit" | "/exit" => {
@@ -52,10 +49,7 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
             true
         }
         "/help" => {
-            app.messages.push(Message {
-                role: "assistant".into(),
-                content: "Commands: /project, /pastsession, /newsession, /stat, /provider, /models, /systempromt, /system, /clear, /help, /quit".into(),
-            });
+            app.messages.push(Message::new("assistant", "Commands: /project, /pastsession, /newsession, /stat, /provider, /models, /thinking, /systempromt, /system, /clear, /help, /quit".into()));
             true
         }
         _ if input.starts_with("/thinking ") => {
