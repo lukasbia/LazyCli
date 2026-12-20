@@ -16,7 +16,6 @@ mod providers;
 mod sessions;
 mod storage;
 mod summarizer;
-mod system_prompt;
 mod terminal;
 mod ui;
 mod usage;
@@ -345,8 +344,6 @@ pub(crate) struct App {
     pub(crate) conversation_scroll: Option<u16>,
     pub(crate) overlay_scroll: u16,
     pub(crate) stats_open: bool,
-    pub(crate) system_prompt_editor: bool,
-    pub(crate) system_prompt_text: String,
     pub(crate) usage_stats: usage::UsageStats,
     pub(crate) automation_open: bool,
     pub(crate) automation: automation::Automation,
@@ -416,8 +413,6 @@ impl App {
             conversation_scroll: None,
             overlay_scroll: 0,
             stats_open: false,
-            system_prompt_editor: false,
-            system_prompt_text: String::new(),
             usage_stats: usage::load(),
             automation_open: false,
             automation: automation::load(),
@@ -880,37 +875,6 @@ impl App {
         }
     }
 
-    pub(crate) fn open_system_prompt_editor(&mut self) {
-        let path = system_prompt::prompt_path();
-        match fs::read_to_string(&path) {
-            Ok(prompt) => {
-                self.system_prompt_text = prompt;
-                self.system_prompt_editor = true;
-                self.status = format!("Editing {}", path.display());
-            }
-            Err(error) => {
-                self.messages.push(Message::new(
-                    "assistant",
-                    format!("Could not open {}: {error}", path.display()),
-                ));
-            }
-        }
-    }
-
-    fn save_system_prompt(&mut self) {
-        let path = system_prompt::prompt_path();
-        match fs::write(&path, &self.system_prompt_text) {
-            Ok(()) => {
-                self.system_prompt_editor = false;
-                self.status = "System prompt saved".into();
-                self.logs.push("System prompt updated.".into());
-            }
-            Err(error) => {
-                self.status = format!("Could not save system prompt: {error}");
-            }
-        }
-    }
-
     pub(crate) fn open_stats(&mut self) {
         self.usage_stats = usage::load();
         self.stats_open = true;
@@ -1158,38 +1122,6 @@ fn run(app: &mut App) -> io::Result<()> {
                                 _ => {}
                             }
                         }
-                    } else if app.system_prompt_editor {
-                        if key.modifiers.contains(KeyModifiers::CONTROL)
-                            && key.code == KeyCode::Char('s')
-                        {
-                            app.save_system_prompt();
-                        } else {
-                            match key.code {
-                                KeyCode::Esc => {
-                                    app.system_prompt_editor = false;
-                                    app.system_prompt_text.clear();
-                                    app.status = "System prompt editing cancelled".into();
-                                }
-                                KeyCode::PageUp => {
-                                    app.overlay_scroll = app.overlay_scroll.saturating_sub(10)
-                                }
-                                KeyCode::PageDown => {
-                                    app.overlay_scroll = app.overlay_scroll.saturating_add(10)
-                                }
-                                KeyCode::Home => app.overlay_scroll = 0,
-                                KeyCode::End => app.overlay_scroll = app.system_prompt_text.lines().count().saturating_sub(1).min(u16::MAX as usize) as u16,
-                                KeyCode::Enter => app.system_prompt_text.push('\n'),
-                                KeyCode::Backspace => {
-                                    app.system_prompt_text.pop();
-                                }
-                                KeyCode::Char(c)
-                                    if !key.modifiers.contains(KeyModifiers::CONTROL) =>
-                                {
-                                    app.system_prompt_text.push(c)
-                                }
-                                _ => {}
-                            }
-                        }
                     } else if app.stats_open {
                         match key.code {
                             KeyCode::Esc | KeyCode::Enter => app.stats_open = false,
@@ -1425,7 +1357,7 @@ fn run(app: &mut App) -> io::Result<()> {
                             (app.automation_selected + 3)
                                 .min(app.automation.blocks.len().saturating_sub(1))
                         };
-                    } else if app.system_prompt_editor || app.stats_open {
+                    } else if app.stats_open {
                         app.overlay_scroll = if scroll_up {
                             app.overlay_scroll.saturating_sub(3)
                         } else {
@@ -1468,7 +1400,6 @@ fn run(app: &mut App) -> io::Result<()> {
                             && !app.session_picker
                             && !app.project_picker
                             && !app.stats_open
-                            && !app.system_prompt_editor
                         {
                             let max = ui::conversation_max_scroll(
                                 &app.messages,
