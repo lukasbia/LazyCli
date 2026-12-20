@@ -342,9 +342,9 @@ pub(crate) fn conversation_lines(messages: &[Message], busy: bool, model_name: &
         }
         let is_user = message.role == "user";
         let (marker, speaker) = if is_user {
-            (":", "You")
+            (":", "You".to_string())
         } else {
-            ("●", if model_name.is_empty() { "Ask model to do anything".to_string() } else { format!("Ask {model_name} to do anything") }.leak())
+            ("●", if model_name.is_empty() { "Ask model to do anything".to_string() } else { format!("Ask {model_name} to do anything") })
         };
         lines.push(Line::from(vec![
             Span::styled("  ", card_style),
@@ -356,7 +356,7 @@ pub(crate) fn conversation_lines(messages: &[Message], busy: bool, model_name: &
                     .add_modifier(Modifier::BOLD),
             ),
             Span::styled(
-                speaker.to_string(),
+                speaker,
                 Style::default()
                     .fg(Color::White)
                     .bg(card_bg)
