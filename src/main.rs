@@ -811,6 +811,8 @@ fn run(app: &mut App) -> io::Result<()> {
                     } else {
                         match key.code {
                             KeyCode::Enter => app.submit(),
+                            KeyCode::PageUp if app.input.starts_with('/') => app.overlay_scroll = app.overlay_scroll.saturating_sub(5),
+                            KeyCode::PageDown if app.input.starts_with('/') => app.overlay_scroll = app.overlay_scroll.saturating_add(5),
                             KeyCode::PageUp => {
                                 let max = ui::conversation_max_scroll(&app.messages, app.busy, app.conversation_rect);
                                 let current = app.conversation_scroll.unwrap_or(max);
@@ -846,7 +848,9 @@ fn run(app: &mut App) -> io::Result<()> {
                 }
                 Event::Mouse(mouse) if matches!(mouse.kind, MouseEventKind::ScrollUp | MouseEventKind::ScrollDown) => {
                     let scroll_up = mouse.kind == MouseEventKind::ScrollUp;
-                    if app.automation_open && !app.automation_editing {
+                    if app.input.starts_with('/') && app.pending_question.is_none() {
+                        app.overlay_scroll = if scroll_up { app.overlay_scroll.saturating_sub(3) } else { app.overlay_scroll.saturating_add(3) };
+                    } else if app.automation_open && !app.automation_editing {
                         app.automation_selected = if scroll_up { app.automation_selected.saturating_sub(3) } else { (app.automation_selected + 3).min(app.automation.blocks.len().saturating_sub(1)) };
                     } else if app.system_prompt_editor || app.stats_open {
                         app.overlay_scroll = if scroll_up { app.overlay_scroll.saturating_sub(3) } else { app.overlay_scroll.saturating_add(3) };
