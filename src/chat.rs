@@ -337,7 +337,7 @@ fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Se
                 let _ = crate::summarizer::update_memory(&completed);
                 return Ok((report,total_tokens,cached_tokens));
             }
-            messages.push(serde_json::json!({"role":"assistant","content":blocks}));
+            messages.push(serde_json::json!({"role":"assistant","content":blocks.clone()}));
             let mut results = Vec::new();
             for tool in tool_uses {
                 let name = tool["name"].as_str().unwrap_or_default();
