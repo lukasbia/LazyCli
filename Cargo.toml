@@ -1,11 +1,15 @@
 [package]
-name = "lazy-agent"
+name = "freecli"
 version = "0.1.0"
 edition = "2021"
-description = "A terminal AI coding agent with a small animated bunny companion"
+description = "A multi-provider AI client for the terminal"
 license = "MIT"
 
-default-run = "lazycli"
+default-run = "freecli"
+
+[[bin]]
+name = "freecli"
+path = "src/main.rs"
 
 [[bin]]
 name = "lazy-agent"
