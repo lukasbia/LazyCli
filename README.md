@@ -26,6 +26,7 @@ Run `/provider` to open the provider picker. Choose a provider with the arrow ke
 Configured provider presets:
 - Anthropic Claude (native Messages API)
 - OpenAI
+- xKiro (OpenAI-compatible gateway with live model discovery)
 - OpenCode
 - OpenRouter
 - Google Gemini
@@ -129,3 +130,8 @@ LazyAgent stores conversations independently of project folders and the editable
 `lazyagent conversation/conversation pack/<conversation-name>/conversation.md`
 
 Each conversation has its own folder and Markdown transcript. User messages and LazyAgent responses are stored as separate Markdown sections. The top-left **Chats** button opens the saved conversation list; select a conversation with the arrow keys and press Enter to reopen it. Starting a new conversation or clearing the current one preserves the previous archive.
+
+
+### xKiro
+
+Choose **xKiro** from `/provider` and enter an API key created in your xKiro account. LazyAgent uses the OpenAI-compatible Chat Completions endpoint at `https://api.xkiro.com/v1` and discovers chat models from the live `GET /v1/models` catalog. The model picker keeps the full vendor-prefixed model IDs (for example, `google/gemini-4-neon`) and marks models with `access_tier: free` as free. Requests use Bearer-token authentication. xKiro's API does not expose GPT or Claude models through its raw API; those are available only in xKCode.
