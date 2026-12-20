@@ -159,7 +159,8 @@ pub(crate) fn parse_provider_models(provider: &str, body: &serde_json::Value) ->
             || pricing["prompt"].as_f64().is_some_and(|v| v == 0.0);
         let completion_free = pricing["completion"].as_str().is_some_and(|v| v.parse::<f64>().unwrap_or(1.0) == 0.0)
             || pricing["completion"].as_f64().is_some_and(|v| v == 0.0);
-        let free = (provider == "xKiro" && item["access_tier"].as_str() == Some("free"))
+        let free = (provider == "Groq" && item["active"].as_bool() != Some(false))
+            || (provider == "xKiro" && item["access_tier"].as_str() == Some("free"))
             || id == "openrouter/free"
             || id.ends_with(":free")
             || item["free"].as_bool() == Some(true)
