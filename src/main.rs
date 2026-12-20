@@ -1041,8 +1041,8 @@ impl App {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     storage::initialize()?;
     if let Err(error) = summarizer::initialize() {
-        eprintln!("LazyAgent: summarizer setup unavailable: {error}");
-        eprintln!("LazyAgent will continue without local memory until the model can be installed.");
+        eprintln!("FreeCli: summarizer setup unavailable: {error}");
+        eprintln!("FreeCli will continue without local memory until the model can be installed.");
     }
     run(&mut App::new())?;
     Ok(())
@@ -1693,7 +1693,7 @@ mod tests {
             .join("\n");
         assert!(text.contains("You"));
         assert!(text.contains("hello"));
-        assert!(text.contains("Lazy Agent"));
+        assert!(text.contains("FreeCli"));
         assert!(text.contains("API response"));
     }
 
