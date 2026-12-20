@@ -53,7 +53,7 @@ fn transcript(messages: &[Message]) -> String {
         let label = if message.role == "user" {
             "User"
         } else {
-            "LazyAgent"
+            "FreeCli"
         };
         output.push_str(&format!("\n## {label}\n\n{}\n", message.content));
     }
@@ -234,7 +234,7 @@ pub(crate) fn read_session_for_agent(index: usize) -> Result<String, String> {
         let role = if message.role == "user" {
             "User"
         } else {
-            "Lazy Agent"
+            "FreeCli"
         };
         let remaining = 18_000usize.saturating_sub(output.chars().count());
         if remaining == 0 {
