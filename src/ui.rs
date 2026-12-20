@@ -285,7 +285,7 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
 
 }
 pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
-    let commands = [("/project", "Open or create a project folder"), ("/pastsession", "Browse saved conversations"), ("/newsession", "Save this conversation and start another"), ("/stat", "Show yearly AI token usage"), ("/provider", "Choose a provider and enter its API key"), ("/model", "Show this provider’s available models"), ("/thinking", "Set reasoning effort when supported"), ("/systempromt", "Edit the main system prompt") ,("/system", "Show the main system prompt status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy Agent")];
+    let commands = [("/automation", "Build and run connected message automations"), ("/project", "Open or create a project folder"), ("/pastsession", "Browse saved conversations"), ("/newsession", "Save this conversation and start another"), ("/stat", "Show yearly AI token usage"), ("/provider", "Choose a provider and enter its API key"), ("/model", "Show this provider’s available models"), ("/thinking", "Set reasoning effort when supported"), ("/systempromt", "Edit the main system prompt") ,("/system", "Show the main system prompt status"), ("/clear", "Clear the conversation"), ("/help", "Show available commands"), ("/quit", "Exit Lazy Agent")];
     let query = app.input.to_lowercase();
     let matches: Vec<_> = commands.iter().filter(|(command, _)| command.starts_with(&query)).collect();
     if matches.is_empty() { return; }
