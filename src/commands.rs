@@ -65,7 +65,7 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
             true
         }
         "/help" => {
-            app.messages.push(Message::new("assistant", "Conversation: /new, /history, /clear · Workspace: /project, /automations · AI: /connect, /model, /thinking, /instructions · Settings: /usage, /help, /quit".into()));
+            app.messages.push(Message::new("assistant", "Conversation: /new, /history, /clear · Workspace: /project, /automations · AI: /connect, /model, /thinking · Settings: /usage, /help, /quit".into()));
             true
         }
         _ if input.starts_with("/thinking ") => {
