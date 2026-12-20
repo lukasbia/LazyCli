@@ -52,7 +52,11 @@ pub(crate) struct Config {
     pub(crate) api_key: String,
     #[serde(default)]
     pub(crate) providers: BTreeMap<String, ProviderProfile>,
+    #[serde(default = "default_thinking_level")]
+    pub(crate) thinking_level: String,
 }
+fn default_thinking_level() -> String { "medium".into() }
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -61,6 +65,7 @@ impl Default for Config {
             model: String::new(),
             api_key: String::new(),
             providers: BTreeMap::new(),
+            thinking_level: default_thinking_level(),
         }
     }
 }
@@ -340,6 +345,24 @@ impl App {
                 self.fetch_provider_models();
             }
             Err(error) => self.status = format!("Could not save provider: {error}"),
+        }
+    }
+    pub(crate) fn set_thinking_level(&mut self, level: &str) {
+        if !crate::chat::supports_thinking(&self.config) {
+            self.status = format!("Thinking levels are not supported by {} / {}.", self.config.provider, self.config.model);
+            return;
+        }
+        if !["low", "medium", "high"].contains(&level) {
+            self.status = "Use /thinking low, /thinking medium, or /thinking high".into();
+            return;
+        }
+        self.config.thinking_level = level.to_string();
+        match save_config(&self.config) {
+            Ok(()) => {
+                self.status = format!("Thinking level set to {level}");
+                self.logs.push(format!("Thinking level changed to {level}."));
+            }
+            Err(error) => self.status = format!("Could not save thinking level: {error}"),
         }
     }
     pub(crate) fn fetch_provider_models(&mut self) {
