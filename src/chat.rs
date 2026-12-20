@@ -41,17 +41,26 @@ fn reasoning_effort(config: &Config) -> &'static str {
     }
 }
 
-fn provider_error(provider: &str, status: reqwest::StatusCode, headers: &reqwest::header::HeaderMap, body: &serde_json::Value) -> String {
-    let message = body["error"]["message"].as_str()
+fn provider_error(
+    provider: &str,
+    status: reqwest::StatusCode,
+    headers: &reqwest::header::HeaderMap,
+    body: &serde_json::Value,
+) -> String {
+    let message = body["error"]["message"]
+        .as_str()
         .or_else(|| body["message"].as_str())
         .or_else(|| body["error"].as_str())
         .unwrap_or("Provider returned an error");
-    let error_type = body["error"]["type"].as_str()
+    let error_type = body["error"]["type"]
+        .as_str()
         .or_else(|| body["error"]["code"].as_str())
         .or_else(|| body["type"].as_str());
     let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let mut details = Vec::new();
-    if let Some(value) = header("retry-after") { details.push(format!("Retry-After: {value}")); }
+    if let Some(value) = header("retry-after") {
+        details.push(format!("Retry-After: {value}"));
+    }
     for name in [
         "x-ratelimit-remaining-requests",
         "x-ratelimit-reset-requests",
@@ -62,10 +71,18 @@ fn provider_error(provider: &str, status: reqwest::StatusCode, headers: &reqwest
         "anthropic-ratelimit-tokens-remaining",
         "anthropic-ratelimit-tokens-reset",
     ] {
-        if let Some(value) = header(name) { details.push(format!("{name}: {value}")); }
+        if let Some(value) = header(name) {
+            details.push(format!("{name}: {value}"));
+        }
     }
-    let kind = error_type.map(|value| format!(" ({value})")).unwrap_or_default();
-    let extra = if details.is_empty() { String::new() } else { format!("\n{}", details.join(" · ")) };
+    let kind = error_type
+        .map(|value| format!(" ({value})"))
+        .unwrap_or_default();
+    let extra = if details.is_empty() {
+        String::new()
+    } else {
+        format!("\n{}", details.join(" · "))
+    };
     if status.as_u16() == 429 {
         format!("{provider} HTTP 429{kind}: {message}. The provider rejected this request due to a rate or quota limit; LazyAgent did not automatically retry it.{extra}")
     } else {
@@ -112,7 +129,6 @@ fn request_tool() -> serde_json::Value {
         }
     })
 }
-
 
 fn list_sessions_tool() -> serde_json::Value {
     serde_json::json!({
@@ -189,10 +205,12 @@ fn execute_computer(arguments: &serde_json::Value) -> crate::computer::ComputerR
     let parsed = if let Some(raw) = arguments.as_str() {
         match serde_json::from_str::<serde_json::Value>(raw) {
             Ok(value) => value,
-            Err(error) => return crate::computer::ComputerResult {
-                text: format!("computer error: invalid arguments: {error}"),
-                screenshot_base64: None,
-            },
+            Err(error) => {
+                return crate::computer::ComputerResult {
+                    text: format!("computer error: invalid arguments: {error}"),
+                    screenshot_base64: None,
+                }
+            }
         }
     } else {
         arguments.clone()
@@ -277,7 +295,7 @@ pub(crate) fn send_chat(
     let system_prompt = system_prompt::load_prompt()?;
     let mut messages: Vec<serde_json::Value> = vec![
         serde_json::json!({"role":"system","content":system_prompt}),
-        serde_json::json!({"role":"system","content":"Session archive: You can call list_sessions to discover saved conversations, then read_session with a returned 1-based index to inspect one. Use these tools when the user refers to an earlier conversation, asks what was decided before, or asks you to continue previous work. Do not claim to remember a session you have not read. Read only the relevant sessions."})
+        serde_json::json!({"role":"system","content":"Session archive: You can call list_sessions to discover saved conversations, then read_session with a returned 1-based index to inspect one. Use these tools when the user refers to an earlier conversation, asks what was decided before, or asks you to continue previous work. Do not claim to remember a session you have not read. Read only the relevant sessions."}),
     ];
 
     if let Ok(memory) = crate::summarizer::load_memory() {
@@ -333,7 +351,10 @@ pub(crate) fn send_chat(
             .unwrap_or(0);
 
         let assistant_message = &body["choices"][0]["message"];
-        if let Some(tool_calls) = assistant_message["tool_calls"].as_array().filter(|calls| !calls.is_empty()) {
+        if let Some(tool_calls) = assistant_message["tool_calls"]
+            .as_array()
+            .filter(|calls| !calls.is_empty())
+        {
             messages.push(serde_json::json!({"role": "assistant", "content": assistant_message["content"], "tool_calls": tool_calls}));
             for call in tool_calls {
                 let name = call["function"]["name"].as_str().unwrap_or_default();
@@ -346,16 +367,29 @@ pub(crate) fn send_chat(
                     return Ok((report, total_tokens, cached_tokens));
                 }
                 let result = if name == "request" {
-                    crate::computer::ComputerResult { text: execute_request(arguments, &mut terminal_cwd), screenshot_base64: None }
+                    crate::computer::ComputerResult {
+                        text: execute_request(arguments, &mut terminal_cwd),
+                        screenshot_base64: None,
+                    }
                 } else if name == "computer" {
                     execute_computer(arguments)
                 } else if name == "list_sessions" {
-                    crate::computer::ComputerResult { text: crate::sessions::sessions_for_agent(), screenshot_base64: None }
+                    crate::computer::ComputerResult {
+                        text: crate::sessions::sessions_for_agent(),
+                        screenshot_base64: None,
+                    }
                 } else if name == "read_session" {
                     let index = arguments["index"].as_u64().unwrap_or(0) as usize;
-                    crate::computer::ComputerResult { text: crate::sessions::read_session_for_agent(index).unwrap_or_else(|error| error), screenshot_base64: None }
+                    crate::computer::ComputerResult {
+                        text: crate::sessions::read_session_for_agent(index)
+                            .unwrap_or_else(|error| error),
+                        screenshot_base64: None,
+                    }
                 } else {
-                    crate::computer::ComputerResult { text: format!("Unsupported tool: {name}"), screenshot_base64: None }
+                    crate::computer::ComputerResult {
+                        text: format!("Unsupported tool: {name}"),
+                        screenshot_base64: None,
+                    }
                 };
                 messages.push(serde_json::json!({
                     "role": "tool",
@@ -376,12 +410,13 @@ pub(crate) fn send_chat(
                 messages.push(serde_json::json!({"role": "assistant", "content": before.trim()}));
             }
             let (answer_tx, answer_rx) = std::sync::mpsc::channel();
-            ui_tx.send(Reply::Question {
-                prompt: prompt.clone(),
-                options: options.clone(),
-                answer_tx,
-            })
-            .map_err(|_| "Could not display the agent question".to_string())?;
+            ui_tx
+                .send(Reply::Question {
+                    prompt: prompt.clone(),
+                    options: options.clone(),
+                    answer_tx,
+                })
+                .map_err(|_| "Could not display the agent question".to_string())?;
             let user_answer = answer_rx
                 .recv()
                 .map_err(|_| "Question response was cancelled".to_string())?;
@@ -411,7 +446,8 @@ pub(crate) fn send_chat(
 
 fn parse_finalize_work(arguments: &serde_json::Value) -> Result<String, String> {
     let parsed: serde_json::Value = if let Some(raw) = arguments.as_str() {
-        serde_json::from_str(raw).map_err(|error| format!("Invalid finalize_work arguments: {error}"))?
+        serde_json::from_str(raw)
+            .map_err(|error| format!("Invalid finalize_work arguments: {error}"))?
     } else {
         arguments.clone()
     };
@@ -421,7 +457,8 @@ fn parse_finalize_work(arguments: &serde_json::Value) -> Result<String, String> 
     let build = parsed["build"].as_str().unwrap_or("Not run.");
     let remaining = string_array(&parsed["remaining_work"]);
 
-    let mut report = format!("lazyagent^~^;\n\n## Work completed\n\n{summary}\n\n## Files changed\n");
+    let mut report =
+        format!("lazyagent^~^;\n\n## Work completed\n\n{summary}\n\n## Files changed\n");
     if files.is_empty() {
         report.push_str("- None reported\n");
     } else {
@@ -429,7 +466,9 @@ fn parse_finalize_work(arguments: &serde_json::Value) -> Result<String, String> 
             report.push_str(&format!("- {file}\n"));
         }
     }
-    report.push_str(&format!("\n## Tests\n{tests}\n\n## Build\n{build}\n\n## Remaining work\n"));
+    report.push_str(&format!(
+        "\n## Tests\n{tests}\n\n## Build\n{build}\n\n## Remaining work\n"
+    ));
     if remaining.is_empty() {
         report.push_str("- None reported\n");
     } else {
@@ -441,8 +480,14 @@ fn parse_finalize_work(arguments: &serde_json::Value) -> Result<String, String> 
 }
 
 fn string_array(value: &serde_json::Value) -> Vec<String> {
-    value.as_array()
-        .map(|items| items.iter().filter_map(|item| item.as_str().map(str::to_owned)).collect())
+    value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_owned))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -457,11 +502,19 @@ fn parse_question_marker(text: &str) -> Option<(String, String, Vec<String>, Str
         return None;
     }
     let prompt = fields.next()?.to_string();
-    let options: Vec<String> = fields.map(str::to_string).filter(|option| !option.is_empty()).collect();
+    let options: Vec<String> = fields
+        .map(str::to_string)
+        .filter(|option| !option.is_empty())
+        .collect();
     if prompt.is_empty() || options.is_empty() {
         return None;
     }
-    Some((text[..start].to_string(), prompt, options, text[end + 1..].to_string()))
+    Some((
+        text[..start].to_string(),
+        prompt,
+        options,
+        text[end + 1..].to_string(),
+    ))
 }
 
 #[cfg(test)]
@@ -495,7 +548,8 @@ mod tests {
 
     #[test]
     fn parses_question_marker_and_options() {
-        let parsed = parse_question_marker("(question; Which target?; Desktop; Mobile; Web)").unwrap();
+        let parsed =
+            parse_question_marker("(question; Which target?; Desktop; Mobile; Web)").unwrap();
         assert_eq!(parsed.1, "Which target?");
         assert_eq!(parsed.2, vec!["Desktop", "Mobile", "Web"]);
     }
@@ -517,7 +571,12 @@ fn anthropic_finalize_tool() -> serde_json::Value {
     let tool = finalize_work_tool()["function"].clone();
     serde_json::json!({"name":tool["name"],"description":tool["description"],"input_schema":tool["parameters"]})
 }
-fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Sender<Reply>, mut terminal_cwd: PathBuf) -> Result<(String, u64, u64), String> {
+fn send_anthropic_chat(
+    config: &Config,
+    history: &[(String, String)],
+    ui_tx: &Sender<Reply>,
+    mut terminal_cwd: PathBuf,
+) -> Result<(String, u64, u64), String> {
     let url = format!("{}/messages", config.base_url.trim_end_matches('/'));
     let system = format!("{}\n\nSession archive: You can call list_sessions to discover saved conversations, then read_session with a returned 1-based index to inspect one. Use these tools when the user refers to an earlier conversation, asks what was decided before, or asks you to continue previous work. Do not claim to remember a session you have not read. Read only the relevant sessions.", system_prompt::load_prompt()?);
     let mut messages: Vec<serde_json::Value> = Vec::new();
@@ -528,69 +587,130 @@ fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Se
         }
     }
     for (role, content) in history {
-        if role == "user" || role == "assistant" { messages.push(serde_json::json!({"role":role,"content":content})); }
+        if role == "user" || role == "assistant" {
+            messages.push(serde_json::json!({"role":role,"content":content}));
+        }
     }
-    let client = reqwest::blocking::Client::builder().timeout(Duration::from_secs(180)).build().map_err(|e| e.to_string())?;
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(180))
+        .build()
+        .map_err(|e| e.to_string())?;
     let mut total_tokens = 0u64;
     let mut cached_tokens = 0u64;
     for _ in 0..8 {
         let mut request_body = serde_json::json!({"model":config.model,"max_tokens":8192,"system":system,"messages":messages,"tools":[anthropic_request_tool(),anthropic_computer_tool(),anthropic_list_sessions_tool(),anthropic_read_session_tool(),anthropic_finalize_tool()]});
         if supports_thinking(config) {
-            let budget_tokens = match config.thinking_level.as_str() { "low" => 2048, "high" => 6144, _ => 4096 };
-            request_body["thinking"] = serde_json::json!({"type":"enabled","budget_tokens":budget_tokens});
+            let budget_tokens = match config.thinking_level.as_str() {
+                "low" => 2048,
+                "high" => 6144,
+                _ => 4096,
+            };
+            request_body["thinking"] =
+                serde_json::json!({"type":"enabled","budget_tokens":budget_tokens});
         }
-        let response = client.post(&url).header("x-api-key",&config.api_key).header("anthropic-version","2023-06-01").json(&request_body).send().map_err(|e|format!("Anthropic request failed: {e}"))?;
+        let response = client
+            .post(&url)
+            .header("x-api-key", &config.api_key)
+            .header("anthropic-version", "2023-06-01")
+            .json(&request_body)
+            .send()
+            .map_err(|e| format!("Anthropic request failed: {e}"))?;
         let status = response.status();
         let headers = response.headers().clone();
-        let body: serde_json::Value = response.json().map_err(|e|format!("Invalid Anthropic response ({status}): {e}"))?;
-        if !status.is_success() { return Err(provider_error("Anthropic", status, &headers, &body)); }
-        total_tokens += body["usage"]["input_tokens"].as_u64().unwrap_or(0) + body["usage"]["output_tokens"].as_u64().unwrap_or(0);
-        cached_tokens += body["usage"]["cache_read_input_tokens"].as_u64().unwrap_or(0);
+        let body: serde_json::Value = response
+            .json()
+            .map_err(|e| format!("Invalid Anthropic response ({status}): {e}"))?;
+        if !status.is_success() {
+            return Err(provider_error("Anthropic", status, &headers, &body));
+        }
+        total_tokens += body["usage"]["input_tokens"].as_u64().unwrap_or(0)
+            + body["usage"]["output_tokens"].as_u64().unwrap_or(0);
+        cached_tokens += body["usage"]["cache_read_input_tokens"]
+            .as_u64()
+            .unwrap_or(0);
         let blocks = body["content"].as_array().cloned().unwrap_or_default();
-        let tool_uses = blocks.iter().filter(|block| block["type"].as_str() == Some("tool_use")).collect::<Vec<_>>();
+        let tool_uses = blocks
+            .iter()
+            .filter(|block| block["type"].as_str() == Some("tool_use"))
+            .collect::<Vec<_>>();
         if !tool_uses.is_empty() {
-            if let Some(tool) = tool_uses.iter().find(|tool| tool["name"].as_str() == Some("finalize-work")) {
+            if let Some(tool) = tool_uses
+                .iter()
+                .find(|tool| tool["name"].as_str() == Some("finalize-work"))
+            {
                 let report = parse_finalize_work(&tool["input"])?;
-                let mut completed = history.to_vec(); completed.push(("assistant".into(),report.clone()));
+                let mut completed = history.to_vec();
+                completed.push(("assistant".into(), report.clone()));
                 let _ = crate::summarizer::update_memory(&completed);
-                return Ok((report,total_tokens,cached_tokens));
+                return Ok((report, total_tokens, cached_tokens));
             }
             messages.push(serde_json::json!({"role":"assistant","content":blocks.clone()}));
             let mut results = Vec::new();
             for tool in tool_uses {
                 let name = tool["name"].as_str().unwrap_or_default();
                 let result = if name == "request" {
-                    crate::computer::ComputerResult { text: execute_request(&tool["input"], &mut terminal_cwd), screenshot_base64: None }
+                    crate::computer::ComputerResult {
+                        text: execute_request(&tool["input"], &mut terminal_cwd),
+                        screenshot_base64: None,
+                    }
                 } else if name == "computer" {
                     execute_computer(&tool["input"])
                 } else if name == "list_sessions" {
-                    crate::computer::ComputerResult { text: crate::sessions::sessions_for_agent(), screenshot_base64: None }
+                    crate::computer::ComputerResult {
+                        text: crate::sessions::sessions_for_agent(),
+                        screenshot_base64: None,
+                    }
                 } else if name == "read_session" {
                     let index = tool["input"]["index"].as_u64().unwrap_or(0) as usize;
-                    crate::computer::ComputerResult { text: crate::sessions::read_session_for_agent(index).unwrap_or_else(|error| error), screenshot_base64: None }
+                    crate::computer::ComputerResult {
+                        text: crate::sessions::read_session_for_agent(index)
+                            .unwrap_or_else(|error| error),
+                        screenshot_base64: None,
+                    }
                 } else {
-                    crate::computer::ComputerResult { text: format!("Unsupported tool: {name}"), screenshot_base64: None }
+                    crate::computer::ComputerResult {
+                        text: format!("Unsupported tool: {name}"),
+                        screenshot_base64: None,
+                    }
                 };
                 results.push(serde_json::json!({"type":"tool_result","tool_use_id":tool["id"],"content":anthropic_tool_result(name, result)}));
             }
             messages.push(serde_json::json!({"role":"user","content":results}));
             continue;
         }
-        let answer = blocks.iter().filter(|b|b["type"].as_str()==Some("text")).filter_map(|b|b["text"].as_str()).collect::<Vec<_>>().join("\n");
-        if let Some((before,prompt,options,after)) = parse_question_marker(&answer) {
-            if !before.trim().is_empty() { messages.push(serde_json::json!({"role":"assistant","content":before.trim()})); }
-            let (answer_tx,answer_rx)=std::sync::mpsc::channel();
-            ui_tx.send(Reply::Question{prompt:prompt.clone(),options:options.clone(),answer_tx}).map_err(|_|"Could not display the agent question".to_string())?;
-            let user_answer=answer_rx.recv().map_err(|_|"Question response was cancelled".to_string())?;
+        let answer = blocks
+            .iter()
+            .filter(|b| b["type"].as_str() == Some("text"))
+            .filter_map(|b| b["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        if let Some((before, prompt, options, after)) = parse_question_marker(&answer) {
+            if !before.trim().is_empty() {
+                messages.push(serde_json::json!({"role":"assistant","content":before.trim()}));
+            }
+            let (answer_tx, answer_rx) = std::sync::mpsc::channel();
+            ui_tx
+                .send(Reply::Question {
+                    prompt: prompt.clone(),
+                    options: options.clone(),
+                    answer_tx,
+                })
+                .map_err(|_| "Could not display the agent question".to_string())?;
+            let user_answer = answer_rx
+                .recv()
+                .map_err(|_| "Question response was cancelled".to_string())?;
             messages.push(serde_json::json!({"role":"assistant","content":format!("Question: {prompt}\nOptions: {}",options.join(" | "))}));
             messages.push(serde_json::json!({"role":"user","content":user_answer}));
-            if !after.trim().is_empty(){messages.push(serde_json::json!({"role":"assistant","content":after.trim()}));}
+            if !after.trim().is_empty() {
+                messages.push(serde_json::json!({"role":"assistant","content":after.trim()}));
+            }
             continue;
         }
         if !answer.trim().is_empty() {
-            let mut completed=history.to_vec(); completed.push(("assistant".into(),answer.clone()));
-            let _=crate::summarizer::update_memory(&completed);
-            return Ok((answer,total_tokens,cached_tokens));
+            let mut completed = history.to_vec();
+            completed.push(("assistant".into(), answer.clone()));
+            let _ = crate::summarizer::update_memory(&completed);
+            return Ok((answer, total_tokens, cached_tokens));
         }
         return Err("Anthropic returned neither text nor a finalize_work tool call.".into());
     }
