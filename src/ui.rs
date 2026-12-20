@@ -661,7 +661,7 @@ pub(crate) fn draw_automation(frame: &mut Frame, app: &mut App) {
             app.automation_input
         )
     } else {
-        format!("{} blocks  ·  loop {}x  ·  ↑/↓ select  ·  a add  ·  e edit  ·  double-click block to delete  ·  click output ○ then input ○ to connect  ·  ←/→ loop count (0 stops)  ·  r run  ·  s save  ·  Esc close", app.automation.blocks.len(), app.automation.loops)
+        format!("{} blocks  ·  loop {}x  ·  ↑/↓ or wheel scroll  ·  PgUp/PgDn page  ·  a add  ·  e edit  ·  double-click block to delete  ·  click output ○ then input ○ to connect  ·  ←/→ loop count (0 stops)  ·  r run  ·  s save  ·  Esc close", app.automation.blocks.len(), app.automation.loops)
     };
     let footer_area = Rect {
         x: inner.x,
@@ -699,7 +699,7 @@ pub(crate) fn draw_system_prompt_editor(frame: &mut Frame, app: &App) {
             height: inner.height.saturating_sub(1),
         },
     );
-    let footer = "Ctrl+S: save   Esc: cancel   Enter: new line";
+    let footer = "Wheel / PgUp / PgDn: scroll   Ctrl+S: save   Esc: cancel   Enter: new line";
     frame.render_widget(
         Paragraph::new(footer).style(Style::default().fg(Color::DarkGray)),
         Rect {
@@ -804,7 +804,7 @@ pub(crate) fn draw_model_picker(frame: &mut Frame, app: &mut App) {
             height: inner.height.saturating_sub(1),
         },
     );
-    let footer = "↑/↓: browse all   Enter: use model   r: refresh   Esc: close";
+    let footer = "↑/↓ or wheel: browse   PgUp/PgDn: page   Enter: use model   r: refresh   Esc: close";
     frame.render_widget(
         Paragraph::new(footer).style(Style::default().fg(Color::DarkGray)),
         Rect {
@@ -1202,7 +1202,7 @@ pub(crate) fn draw_project_picker(frame: &mut Frame, app: &App) {
     lines.push(Line::from(app.project_input.as_str()));
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
-        "↑/↓ select recent   type path   Enter open/create   Esc close",
+        "↑/↓ or wheel: scroll recent   PgUp/PgDn: page   type path   Enter open/create   Esc close",
         Style::default().fg(Color::DarkGray),
     )));
     frame.render_widget(
@@ -1246,7 +1246,7 @@ pub(crate) fn draw_session_picker(frame: &mut Frame, app: &App) {
     }
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
-        "↑/↓ select   Enter load   Esc close",
+        "↑/↓ or wheel: scroll   PgUp/PgDn: page   Enter load   Esc close",
         Style::default().fg(Color::DarkGray),
     )));
     frame.render_widget(
@@ -1339,7 +1339,7 @@ pub(crate) fn draw_stats(frame: &mut Frame, app: &mut App) {
     )));
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
-        "Grey = no recorded usage   White = recorded usage   Esc = close",
+        "Wheel / ↑↓ / PgUp / PgDn: scroll   Esc: close",
         Style::default().fg(Color::DarkGray),
     )));
     let paragraph = Paragraph::new(Text::from(lines))
