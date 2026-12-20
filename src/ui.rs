@@ -327,7 +327,7 @@ pub(crate) fn draw_automation(frame: &mut Frame, app: &mut App) {
     let footer = if app.automation_editing {
         format!("Edit message: {}  ·  Enter save  ·  Esc cancel", app.automation_input)
     } else {
-        format!("{} blocks  ·  loop {}x  ·  ↑/↓ select  ·  a add  ·  e edit  ·  click output ○ then input ○ to connect  ·  ←/→ loop count  ·  s save  ·  Esc close", app.automation.blocks.len(), app.automation.loops)
+        format!("{} blocks  ·  loop {}x  ·  ↑/↓ select  ·  a add  ·  e edit  ·  click output ○ then input ○ to connect  ·  ←/→ loop count  ·  r run  ·  s save  ·  Esc close", app.automation.blocks.len(), app.automation.loops)
     };
     let footer_area = Rect { x: inner.x, y: inner.bottom().saturating_sub(2), width: inner.width, height: 2 };
     frame.render_widget(Paragraph::new(footer).style(Style::default().fg(Color::DarkGray)).wrap(Wrap { trim: false }), footer_area);
