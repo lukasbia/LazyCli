@@ -93,7 +93,24 @@ fn save_config(config: &Config) -> io::Result<()> {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-pub(crate) struct Message { pub(crate) role: String, pub(crate) content: String }
+pub(crate) struct Message {
+    pub(crate) role: String,
+    pub(crate) content: String,
+    #[serde(default)]
+    pub(crate) duration_ms: u64,
+    #[serde(default)]
+    pub(crate) tokens: u64,
+    #[serde(default)]
+    pub(crate) completed_at: String,
+}
+impl Message {
+    fn new(role: &str, content: String) -> Self {
+        Self { role: role.into(), content, duration_ms: 0, tokens: 0, completed_at: String::new() }
+    }
+    fn assistant_with_metrics(content: String, duration_ms: u64, tokens: u64, completed_at: String) -> Self {
+        Self { role: "assistant".into(), content, duration_ms, tokens, completed_at }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ModelInfo {
@@ -152,6 +169,7 @@ pub(crate) struct App {
     pub(crate) setup_field: usize,
     pub(crate) setup_values: [String; 4],
     pub(crate) busy: bool,
+    request_started: Option<Instant>,
     pub(crate) pending_question: Option<PendingQuestion>,
     pub(crate) pending_continue: bool,
     pub(crate) continue_deadline: Option<Instant>,
@@ -201,7 +219,7 @@ impl App {
         ];
         let (tx, rx) = mpsc::channel();
         Self { config, messages: vec![], logs: vec!["Bunny is resting.".into()], input: String::new(), setup, setup_field: 0,
-            setup_values, busy: false, pending_question: None, pending_continue: false, continue_deadline: None, question_answer_tx: None, custom_answer_mode: false, question_row_rects: Vec::new(),
+            setup_values, busy: false, request_started: None, pending_question: None, pending_continue: false, continue_deadline: None, question_answer_tx: None, custom_answer_mode: false, question_row_rects: Vec::new(),
             provider_picker: false, provider_key_modal: false, model_picker: false, models: Vec::new(), model_selected: 0, model_row_rects: Vec::new(), provider_selected: 0, provider_key_input: String::new(), provider_row_rects: Vec::new(),
             status: "Ready".into(), tokens: 0, cached: 0,
             tx, rx, tick: 0, should_quit: false,
@@ -229,7 +247,7 @@ impl App {
             }
             let answer = self.resolve_question_answer(&text);
             if let Some(tx) = self.question_answer_tx.take() { let _ = tx.send(answer.clone()); }
-            self.messages.push(Message { role: "user".into(), content: answer.clone() });
+            self.messages.push(Message::new("user", answer.clone()));
             self.persist_current_session();
             self.pending_question = None;
             self.pending_continue = false;
@@ -240,20 +258,19 @@ impl App {
             self.logs.push("Question answered.".into());
             return;
         }
-        self.messages.push(Message { role: "user".into(), content: text.clone() });
+        self.messages.push(Message::new("user", text.clone()));
         self.persist_current_session();        self.logs.push("Message sent.".into());
         if self.config.api_key.is_empty() {
-            self.messages.push(Message { role: "assistant".into(), content:
-                "No API key configured. Type / or run /provider to connect a provider.".into() });
+            self.messages.push(Message::new("assistant", "No API key configured. Type / or run /provider to connect a provider.".into()));
             return;
         }
         if self.config.model.is_empty() {
-            self.messages.push(Message { role: "assistant".into(), content:
-                "Select a model first. Run /model.".into() });
+            self.messages.push(Message::new("assistant", "Select a model first. Run /model.".into()));
             self.fetch_provider_models();
             return;
         }
         self.busy = true;
+        self.request_started = Some(Instant::now());
         self.status = "Thinking".into();
         self.logs.push("Bunny started working.".into());
         let config = self.config.clone();
@@ -368,7 +385,7 @@ impl App {
                     self.status = "Waiting for your answer".into();
                     self.logs.push("Agent asked a question.".into());
                     let transcript = format!("Question: {}\n{}", prompt, options.iter().enumerate().map(|(i, option)| format!("{}. {}", i + 1, option)).collect::<Vec<_>>().join("\n"));
-                    self.messages.push(Message { role: "assistant".into(), content: transcript });
+                    self.messages.push(Message::new("assistant", transcript));
                     let is_continue = prompt.to_lowercase().contains("continue")
                         || options.iter().any(|option| option.to_lowercase().contains("continue"));
                     self.pending_question = Some(PendingQuestion { prompt, options });
@@ -392,6 +409,8 @@ impl App {
                 }
                 Reply::Finished(result) => {
                     self.busy = false;
+                    let duration_ms = self.request_started.take().map(|start| start.elapsed().as_millis() as u64).unwrap_or(0);
+                    let completed_at = chrono::Local::now().format("%H:%M:%S").to_string();
                     self.pending_question = None;
                     self.pending_continue = false;
                     self.continue_deadline = None;
@@ -405,13 +424,13 @@ impl App {
                                 Err(error) => self.logs.push(format!("Could not save token usage: {error}")),
                             }
                             self.cached += cached;
-                            self.messages.push(Message { role: "assistant".into(), content: answer });
+                            self.messages.push(Message::assistant_with_metrics(answer, duration_ms, tokens, completed_at.clone()));
                             self.persist_current_session();
                             self.status = "Ready".into();
                             self.logs.push("Response received. Bunny is resting.".into());
                         }
                         Err(error) => {
-                            self.messages.push(Message { role: "assistant".into(), content: format!("Request failed: {error}") });
+                            self.messages.push(Message::new("assistant", format!("Request failed: {error}")));
                             self.persist_current_session();
                             self.status = "Request failed".into();
                             self.logs.push("Request failed.".into());
@@ -426,7 +445,7 @@ impl App {
         let path = system_prompt::prompt_path();
         match fs::read_to_string(&path) {
             Ok(prompt) => { self.system_prompt_text = prompt; self.system_prompt_editor = true; self.status = format!("Editing {}", path.display()); }
-            Err(error) => { self.messages.push(Message { role: "assistant".into(), content: format!("Could not open {}: {error}", path.display()) }); }
+            Err(error) => { self.messages.push(Message::new("assistant", format!("Could not open {}: {error}", path.display()))); }
         }
     }
 
@@ -813,8 +832,8 @@ mod tests {
     #[test]
     fn user_and_assistant_messages_are_rendered_in_conversation_lines() {
         let messages = vec![
-            Message { role: "user".into(), content: "hello".into() },
-            Message { role: "assistant".into(), content: "**API response** text".into() },
+            Message::new("user", "hello".into()),
+            Message::new("assistant", "**API response** text".into()),
         ];
         let rendered = conversation_lines(&messages, false);
         let text = rendered.iter().map(|line| line.to_string()).collect::<Vec<_>>().join("\n");
