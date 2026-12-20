@@ -13,9 +13,9 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(6),
-            Constraint::Min(5),
-            Constraint::Length(6),
+            Constraint::Length(2),
+            Constraint::Min(4),
+            Constraint::Length(4),
         ])
         .split(area);
     draw_header(frame, rows[0], app);
@@ -48,77 +48,30 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
 }
 
 pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
-    // Render the wordmark as individual terminal pixels, not literal hash characters.
-    let glyphs = [
-        ["###", "#.#", "###", "#.#", "#.#"], // A
-        ["##.", "#.#", "##.", "#.#", "##."], // B
-        ["###", "#..", "#..", "#..", "###"], // C
-        ["##.", "#.#", "#.#", "#.#", "##."], // D
-        ["###", "#..", "##.", "#..", "###"], // E
-        ["###", "#..", "##.", "#..", "#.."], // F
-        ["###", "#..", "#.#", "#.#", "###"], // G
-        ["#.#", "#.#", "###", "#.#", "#.#"], // H
-        ["###", ".#.", ".#.", ".#.", "###"], // I
-        ["..#", "..#", "..#", "#.#", "###"], // J
-        ["#.#", "##.", "#..", "##.", "#.#"], // K
-        ["#..", "#..", "#..", "#..", "###"], // L
-        ["#.#", "###", "###", "#.#", "#.#"], // N
-        ["###", "#.#", "#.#", "#.#", "###"], // O
-        ["##.", "#.#", "##.", "#..", "#.."], // P
-        ["##.", "#.#", "##.", "#.#", "#.#"], // R
-        ["###", ".#.", ".#.", ".#.", ".#."], // T
-        ["#.#", "#.#", "#.#", "#.#", "###"], // U
-        ["#.#", "#.#", ".#.", ".#.", ".#."], // Y
-        ["###", "..#", ".#.", "#..", "###"], // Z
-    ];
-    let letters = [5usize, 15, 4, 4, 2, 11, 8]; // FREECLI
-    let logo: Vec<Line> = (0..5)
-        .map(|row| {
-            let mut pixels = Vec::new();
-            for (index, glyph) in letters.iter().enumerate() {
-                if index > 0 {
-                    pixels.push(Span::raw(if index == 4 { "   " } else { " " }));
-                }
-                for pixel in glyphs[*glyph][row].chars() {
-                    pixels.push(if pixel == '#' {
-                        Span::styled("█", Style::default().fg(Color::Gray))
-                    } else {
-                        Span::raw(" ")
-                    });
-                }
-            }
-            Line::from(pixels)
-        })
-        .collect();
-    let logo_area = Rect {
-        x: area.x,
-        y: area.y,
-        width: area.width,
-        height: area.height.saturating_sub(1),
-    };
+    let title = Paragraph::new("Free CLI")
+        .style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD));
+    frame.render_widget(title, Rect { x: area.x, y: area.y, width: area.width.saturating_sub(12), height: 1 });
+
+    let chats_width = 8.min(area.width);
     app.conversation_button_rect = Rect {
-        x: area.x,
+        x: area.right().saturating_sub(chats_width),
         y: area.y,
-        width: 11.min(area.width),
+        width: chats_width,
         height: 1.min(area.height),
     };
     frame.render_widget(
-        Paragraph::new(" Chats ")
-            .style(
-                Style::default()
-                    .fg(Color::White)
-                    .add_modifier(Modifier::BOLD),
-            )
-            .block(
-                Block::default()
-                    .borders(Borders::NONE),
-            ),
+        Paragraph::new("Chats")
+            .alignment(Alignment::Right)
+            .style(Style::default().fg(Color::Gray)),
         app.conversation_button_rect,
     );
-    frame.render_widget(
-        Paragraph::new(Text::from(logo)).alignment(Alignment::Center),
-        logo_area,
-    );
+    if area.height > 1 {
+        frame.render_widget(
+            Paragraph::new("────────────────────────────────────────────────────────────────────────")
+                .style(Style::default().fg(Color::DarkGray)),
+            Rect { x: area.x, y: area.y + 1, width: area.width, height: 1 },
+        );
+    }
 }
 
 pub(crate) fn semantic_color(text: &str) -> Color {
@@ -943,83 +896,48 @@ pub(crate) fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
     } else {
         &app.input
     };
-    let title = if app.setup {
-        " provider setup "
-    } else if app.pending_question.is_some() {
-        " answer question "
-    } else {
-        " message "
-    };
-    let block = Block::default()
-        .borders(Borders::NONE)
-        .title(title);
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
 
     if app.setup {
-        let shown = if app.setup_field == 3 {
-            "*".repeat(value.len())
-        } else {
-            value.clone()
-        };
+        let shown = if app.setup_field == 3 { "*".repeat(value.len()) } else { value.clone() };
         let lines = vec![
             Line::from(shown),
-            Line::from(Span::styled(
-                "Tab: next field   Enter: next/save   Esc: cancel",
-                Style::default().fg(Color::DarkGray),
-            )),
+            Line::from(Span::styled("Tab: next field   Enter: next/save   Esc: cancel", Style::default().fg(Color::DarkGray))),
         ];
-        frame.render_widget(
-            Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }),
-            inner,
-        );
+        frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), area);
         return;
     }
 
     if app.pending_question.is_some() {
         let prompt = if value.is_empty() {
-            if app.custom_answer_mode {
-                "Type your custom answer..."
-            } else {
-                "Enter a choice number, or select the custom-answer row..."
-            }
-        } else {
-            value.as_str()
-        };
-        let hint = if app.custom_answer_mode {
-            "Enter: send custom answer"
-        } else {
-            "Enter: select choice or custom answer"
-        };
+            if app.custom_answer_mode { "Type your answer…" } else { "Enter a choice number…" }
+        } else { value.as_str() };
+        let hint = if app.custom_answer_mode { "Enter to send" } else { "Enter to choose" };
         let lines = vec![
+            Line::from(Span::styled("────────────────────────────────────────────────────────────────────────", Style::default().fg(Color::DarkGray))),
             Line::from(prompt),
             Line::from(Span::styled(hint, Style::default().fg(Color::DarkGray))),
         ];
-        frame.render_widget(
-            Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }),
-            inner,
-        );
+        frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), area);
         return;
     }
 
     let provider_label = if app.config.provider.is_empty() {
-        "No provider · type / to connect".to_string()
+        "No provider connected · type / to connect".to_string()
     } else {
-        format!("{} · {}", app.config.provider, app.config.model)
+        format!("{}  ·  {}", app.config.provider, app.config.model)
     };
     let editor_lines = vec![
+        Line::from(Span::styled("────────────────────────────────────────────────────────────────────────", Style::default().fg(Color::DarkGray))),
         if value.is_empty() {
-            Line::from(Span::styled("Ask anything...", Style::default().fg(Color::DarkGray)))
+            Line::from(Span::styled("Ask anything…", Style::default().fg(Color::Gray)))
         } else {
             Line::from(value.as_str())
         },
         Line::from(Span::styled(provider_label, Style::default().fg(Color::DarkGray))),
     ];
-    frame.render_widget(
-        Paragraph::new(Text::from(editor_lines)).wrap(Wrap { trim: false }),
-        inner,
-    );
+    frame.render_widget(Paragraph::new(Text::from(editor_lines)).wrap(Wrap { trim: false }), area);
 }
+
 pub(crate) fn draw_setup(frame: &mut Frame, area: Rect, app: &App) {
     let fields = ["Provider name", "API base URL", "Model", "API key"];
     let mut lines = vec![
@@ -1179,7 +1097,7 @@ pub(crate) fn draw_stats(frame: &mut Frame, app: &mut App) {
     let max_tokens = months.iter().map(|(_, tokens)| *tokens).max().unwrap_or(0);
     let mut lines = vec![
         Line::from(Span::styled(
-            "Lazy Agent",
+            "Free CLI",
             Style::default()
                 .fg(Color::White)
                 .add_modifier(Modifier::BOLD),
