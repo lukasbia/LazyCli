@@ -1357,6 +1357,7 @@ fn run(app: &mut App) -> io::Result<()> {
                                 let max = ui::conversation_max_scroll(
                                     &app.messages,
                                     app.busy,
+                                    &app.config.model,
                                     app.conversation_rect,
                                 );
                                 let current = app.conversation_scroll.unwrap_or(max);
@@ -1368,6 +1369,7 @@ fn run(app: &mut App) -> io::Result<()> {
                                 let max = ui::conversation_max_scroll(
                                     &app.messages,
                                     app.busy,
+                                    &app.config.model,
                                     app.conversation_rect,
                                 );
                                 let current = app.conversation_scroll.unwrap_or(max);
@@ -1471,6 +1473,7 @@ fn run(app: &mut App) -> io::Result<()> {
                             let max = ui::conversation_max_scroll(
                                 &app.messages,
                                 app.busy,
+                                &app.config.model,
                                 app.conversation_rect,
                             );
                             let current = app.conversation_scroll.unwrap_or(max);
@@ -1685,7 +1688,7 @@ mod tests {
             Message::new("user", "hello".into()),
             Message::new("assistant", "**API response** text".into()),
         ];
-        let rendered = conversation_lines(&messages, false);
+        let rendered = conversation_lines(&messages, false, "gpt-test");
         let text = rendered
             .iter()
             .map(|line| line.to_string())
@@ -1693,13 +1696,13 @@ mod tests {
             .join("\n");
         assert!(text.contains("You"));
         assert!(text.contains("hello"));
-        assert!(text.contains("FreeCli"));
+        assert!(text.contains("Ask gpt-test to do anything"));
         assert!(text.contains("API response"));
     }
 
     #[test]
     fn conversation_shows_waiting_placeholder_while_api_is_pending() {
-        let rendered = conversation_lines(&[], true);
+        let rendered = conversation_lines(&[], true, "gpt-test");
         let text = rendered
             .iter()
             .map(|line| line.to_string())
