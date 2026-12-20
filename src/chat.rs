@@ -57,6 +57,51 @@ fn finalize_work_tool() -> serde_json::Value {
     })
 }
 
+fn request_tool() -> serde_json::Value {
+    serde_json::json!({
+        "type": "function",
+        "function": {
+            "name": "request",
+            "description": "Execute a terminal command in the selected project directory. This is the only terminal execution tool. Use it for every command, including inspection, tests, builds, and file operations. The working directory persists between calls. Inspect command output before deciding the next action.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string", "description": "Shell command to execute."}
+                },
+                "required": ["command"],
+                "additionalProperties": false
+            }
+        }
+    })
+}
+
+fn anthropic_request_tool() -> serde_json::Value {
+    let tool = request_tool()["function"].clone();
+    serde_json::json!({
+        "name": tool["name"],
+        "description": tool["description"],
+        "input_schema": tool["parameters"]
+    })
+}
+
+fn execute_request(arguments: &serde_json::Value, working_directory: &mut PathBuf) -> String {
+    let parsed = if let Some(raw) = arguments.as_str() {
+        match serde_json::from_str::<serde_json::Value>(raw) {
+            Ok(value) => value,
+            Err(error) => return format!("request error: invalid arguments: {error}"),
+        }
+    } else {
+        arguments.clone()
+    };
+    let Some(command) = parsed["command"].as_str() else {
+        return "request error: the command field is required".into();
+    };
+    match crate::terminal::request(command, working_directory) {
+        Ok(result) => result.into_text(),
+        Err(error) => format!("request error: {error}"),
+    }
+}
+
 pub(crate) fn send_chat(
     config: &Config,
     history: &[(String, String)],
