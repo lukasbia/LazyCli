@@ -443,10 +443,10 @@ pub(crate) fn draw_provider_overlay(frame: &mut Frame, app: &mut App) {
             .column_spacing(2);
         app.provider_row_rects.clear();
         for i in start..PROVIDERS.len().min(start + visible) {
-            app.provider_row_rects.push(Rect {
+            app.provider_row_rects.push((Rect {
                 x: inner.x, y: inner.y + 1 + (i - start) as u16,
                 width: inner.width, height: 1,
-            });
+            }, i));
         }
         frame.render_widget(table, Rect { x: inner.x, y: inner.y, width: inner.width, height: inner.height.saturating_sub(1) });
         let footer = "↑/↓ or wheel: scroll   PgUp/PgDn: page   Enter: continue   Esc: close";
