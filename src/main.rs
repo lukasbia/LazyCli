@@ -219,6 +219,8 @@ pub(crate) struct App {
     pub(crate) automation_selected: usize,
     pub(crate) automation_editing: bool,
     pub(crate) automation_input: String,
+    pub(crate) automation_connect_from: Option<usize>,
+    pub(crate) automation_plug_rects: Vec<(Rect, usize, bool)>,
 }
 impl App {
     fn new() -> Self {
@@ -237,7 +239,7 @@ impl App {
             project_path: None, project_picker: false, project_input: String::new(), project_list: Vec::new(), project_selected: 0,
             session_picker: false, session_list: Vec::new(), session_selected: 0, active_session_path: None,
             conversation_button_rect: Rect::default(), conversation_rect: Rect::default(), conversation_scroll: None,
-            stats_open: false, system_prompt_editor: false, system_prompt_text: String::new(), usage_stats: usage::load(), automation_open: false, automation: automation::load(), automation_selected: 0, automation_editing: false, automation_input: String::new() }
+            stats_open: false, system_prompt_editor: false, system_prompt_text: String::new(), usage_stats: usage::load(), automation_open: false, automation: automation::load(), automation_selected: 0, automation_editing: false, automation_input: String::new(), automation_connect_from: None, automation_plug_rects: Vec::new() }
     }
     fn submit(&mut self) {
         let text = self.input.trim().to_string();
@@ -300,6 +302,7 @@ impl App {
         self.automation_selected = 0;
         self.automation_open = true;
         self.automation_editing = false;
+        self.automation_connect_from = None;
         self.status = "Automation editor".into();
     }
     pub(crate) fn save_automation(&mut self) {
@@ -762,7 +765,14 @@ fn run(app: &mut App) -> io::Result<()> {
                     }
                 }
                 Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
-                    if app.conversation_button_rect.width > 0
+                    if app.automation_open && !app.automation_editing {
+                        if let Some((_, index, is_output)) = app.automation_plug_rects.iter().find(|(rect, _, _)| mouse.column >= rect.x && mouse.column < rect.right() && mouse.row >= rect.y && mouse.row < rect.bottom()).copied() {
+                            if is_output { app.automation_connect_from = Some(index); app.status = format!("Choose an input plug for block {}", index + 1); }
+                            else if let Some(from) = app.automation_connect_from.take() {
+                                if from != index && from < app.automation.blocks.len() { app.automation.blocks[from].next = Some(index); app.save_automation(); }
+                            }
+                        }
+                    } else if app.conversation_button_rect.width > 0
                         && mouse.column >= app.conversation_button_rect.x
                         && mouse.column < app.conversation_button_rect.right()
                         && mouse.row >= app.conversation_button_rect.y
