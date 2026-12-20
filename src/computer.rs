@@ -55,8 +55,7 @@ pub(crate) fn execute(arguments: &serde_json::Value) -> Result<ComputerResult, S
                 }
                 "key" => {
                     let name = arguments["key"].as_str().ok_or("The key field is required")?;
-                    let key = parse_key(name).ok_or_else(|| format!("Unsupported key: {name}"))?;
-                    enigo.key(key, Direction::Click).map_err(|e| e.to_string())?;
+                    press_shortcut(&mut enigo, name)?;
                     Ok(ComputerResult { text: format!("Pressed {name}."), screenshot_base64: None })
                 }
                 _ => unreachable!(),
@@ -72,6 +71,24 @@ fn coordinate(arguments: &serde_json::Value, name: &str) -> Result<i32, String> 
         return Err(format!("{name} must be between 0 and 32767"));
     }
     Ok(value as i32)
+}
+
+fn press_shortcut(enigo: &mut Enigo, shortcut: &str) -> Result<(), String> {
+    let keys = shortcut.split('+').map(str::trim).filter(|part| !part.is_empty())
+        .map(|part| parse_key(part).ok_or_else(|| format!("Unsupported key: {part}")))
+        .collect::<Result<Vec<_>, _>>()?;
+    let (main_key, modifiers) = keys.split_last().ok_or("The key field is empty")?;
+    if modifiers.iter().any(|key| !matches!(key, Key::Control | Key::Shift | Key::Alt | Key::Meta)) {
+        return Err("Only Ctrl, Shift, Alt, and Meta can be used as shortcut modifiers".into());
+    }
+    for modifier in modifiers {
+        enigo.key(*modifier, Direction::Press).map_err(|error| error.to_string())?;
+    }
+    let result = enigo.key(*main_key, Direction::Click).map_err(|error| error.to_string());
+    for modifier in modifiers.iter().rev() {
+        enigo.key(*modifier, Direction::Release).map_err(|error| error.to_string())?;
+    }
+    result
 }
 
 fn parse_key(name: &str) -> Option<Key> {
