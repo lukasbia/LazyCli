@@ -111,8 +111,7 @@ pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
             )
             .block(
                 Block::default()
-                    .borders(Borders::ALL)
-                    .border_style(Style::default().fg(Color::DarkGray)),
+                    .borders(Borders::NONE),
             ),
         app.conversation_button_rect,
     );
@@ -458,14 +457,12 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
             .scroll((scroll, 0))
             .block(
                 Block::default()
-                    .borders(Borders::ALL)
-                    .border_style(Style::default().fg(Color::DarkGray))
+                    .borders(Borders::NONE)
                     .title(" conversation · mouse wheel / PgUp PgDn "),
             );
         frame.render_widget(chat, qrows[0]);
         let question_block = Block::default()
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::White))
+            .borders(Borders::NONE)
             .title(format!(" Question: {} ", question.prompt));
         let question_inner = question_block.inner(qrows[1]);
         frame.render_widget(question_block, qrows[1]);
@@ -520,8 +517,7 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
             .scroll((scroll, 0))
             .block(
                 Block::default()
-                    .borders(Borders::ALL)
-                    .border_style(Style::default().fg(Color::DarkGray))
+                    .borders(Borders::NONE)
                     .title(" conversation · mouse wheel / PgUp PgDn "),
             );
         frame.render_widget(chat, area);
@@ -572,9 +568,8 @@ pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
     let menu = Paragraph::new(Text::from(lines))
         .block(
             Block::default()
-                .borders(Borders::ALL)
-                .title(" commands · wheel / PgUp / PgDn ")
-                .border_style(Style::default().fg(Color::DarkGray)),
+                .borders(Borders::NONE)
+                .title(" commands · wheel / PgUp / PgDn "),
         )
         .wrap(Wrap { trim: false });
     frame.render_widget(menu, area);
@@ -584,8 +579,7 @@ pub(crate) fn draw_automation(frame: &mut Frame, app: &mut App) {
     let area = centered_rect(86, 84, frame.area());
     frame.render_widget(Clear, area);
     let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::White))
+        .borders(Borders::NONE)
         .title(" automation · message flow ");
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -641,12 +635,7 @@ pub(crate) fn draw_automation(frame: &mut Frame, app: &mut App) {
                 .style(Style::default().fg(if selected { Color::White } else { Color::Gray }))
                 .block(
                     Block::default()
-                        .borders(Borders::ALL)
-                        .border_style(Style::default().fg(if selected {
-                            Color::White
-                        } else {
-                            Color::DarkGray
-                        }))
+                        .borders(Borders::NONE)
                         .title(format!(" block {} ", index + 1)),
                 ),
             card,
@@ -681,8 +670,7 @@ pub(crate) fn draw_system_prompt_editor(frame: &mut Frame, app: &App) {
     let area = centered_rect(88, 86, frame.area());
     frame.render_widget(Clear, area);
     let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::White))
+        .borders(Borders::NONE)
         .title(" systemprompt.md · edit system prompt ");
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -715,8 +703,7 @@ pub(crate) fn draw_model_picker(frame: &mut Frame, app: &mut App) {
     let area = centered_rect(72, 76, frame.area());
     frame.render_widget(Clear, area);
     let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::White))
+        .borders(Borders::NONE)
         .title(format!(
             " {} models · {} available ",
             app.config.provider,
@@ -821,8 +808,7 @@ pub(crate) fn draw_provider_overlay(frame: &mut Frame, app: &mut App) {
         let area = centered_rect(58, 30, frame.area());
         frame.render_widget(Clear, area);
         let block = Block::default()
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::White))
+            .borders(Borders::NONE)
             .title(format!(
                 " {} API key ",
                 PROVIDERS[app.provider_selected].name
@@ -856,8 +842,7 @@ pub(crate) fn draw_provider_overlay(frame: &mut Frame, app: &mut App) {
         let area = centered_rect(62, 72, frame.area());
         frame.render_widget(Clear, area);
         let block = Block::default()
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::White))
+            .borders(Borders::NONE)
             .title(" choose an AI provider ");
         let inner = block.inner(area);
         frame.render_widget(block, area);
@@ -932,8 +917,7 @@ pub(crate) fn draw_custom_answer(frame: &mut Frame, app: &App) {
     let area = centered_rect(64, 34, frame.area());
     frame.render_widget(Clear, area);
     let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::White))
+        .borders(Borders::NONE)
         .title(" Type your own answer ");
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -973,8 +957,7 @@ pub(crate) fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
         " message "
     };
     let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::DarkGray))
+        .borders(Borders::NONE)
         .title(title);
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -1152,7 +1135,7 @@ pub(crate) fn draw_setup(frame: &mut Frame, area: Rect, app: &App) {
     )));
     frame.render_widget(
         Paragraph::new(Text::from(lines))
-            .block(Block::default().borders(Borders::ALL).title(" setup "))
+            .block(Block::default().borders(Borders::NONE).title(" setup "))
             .wrap(Wrap { trim: false }),
         area,
     );
@@ -1162,7 +1145,7 @@ pub(crate) fn draw_project_picker(frame: &mut Frame, app: &App) {
     let area = centered_rect(72, 64, frame.area());
     frame.render_widget(Clear, area);
     let block = Block::default()
-        .borders(Borders::ALL)
+        .borders(Borders::NONE)
         .title(" project · open or create folder ");
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -1215,7 +1198,7 @@ pub(crate) fn draw_session_picker(frame: &mut Frame, app: &App) {
     let area = centered_rect(72, 64, frame.area());
     frame.render_widget(Clear, area);
     let title = " conversations · local archive ".to_string();
-    let block = Block::default().borders(Borders::ALL).title(title);
+    let block = Block::default().borders(Borders::NONE).title(title);
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let visible = inner.height.saturating_sub(2).max(1) as usize;
@@ -1259,8 +1242,7 @@ pub(crate) fn draw_stats(frame: &mut Frame, app: &mut App) {
     let area = centered_rect(84, 82, frame.area());
     frame.render_widget(Clear, area);
     let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::DarkGray))
+        .borders(Borders::NONE)
         .title(" statistics ");
     let inner = block.inner(area);
     frame.render_widget(block, area);
