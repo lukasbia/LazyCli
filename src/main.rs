@@ -3,13 +3,8 @@ use crossterm::{
     execute,
     event::{DisableMouseCapture, EnableMouseCapture},
 };
-use ratatui::{
-    layout::{Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
-    text::{Line, Span, Text},
-    widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table, Wrap},
-    Frame,
-};
+#[cfg(test)]
+use ratatui::style::Color;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 mod system_prompt;
@@ -24,9 +19,13 @@ mod sessions;
 mod usage;
 mod storage;
 mod automation;
-use providers::{fetch_provider_models, parse_provider_models, parse_opencode_models, perplexity_models, gemini_free_model};
+use providers::fetch_provider_models;
+#[cfg(test)]
+use providers::{parse_provider_models, parse_opencode_models, perplexity_models, gemini_free_model};
 use chat::send_chat;
-use ui::{draw, semantic_color, conversation_lines};
+use ui::draw;
+#[cfg(test)]
+use ui::{semantic_color, conversation_lines};
 use std::{
     fs,
     io,
