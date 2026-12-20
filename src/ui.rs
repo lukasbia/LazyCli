@@ -77,7 +77,7 @@ pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
             let mut pixels = Vec::new();
             for (index, glyph) in letters.iter().enumerate() {
                 if index > 0 {
-                    pixels.push(Span::raw(" "));
+                    pixels.push(Span::raw(if index == 4 { "   " } else { " " }));
                 }
                 for pixel in glyphs[*glyph][row].chars() {
                     pixels.push(if pixel == '#' {
@@ -118,18 +118,6 @@ pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
     frame.render_widget(
         Paragraph::new(Text::from(logo)).alignment(Alignment::Center),
         logo_area,
-    );
-    let version_area = Rect {
-        x: area.x,
-        y: area.y.saturating_add(5),
-        width: area.width,
-        height: 1.min(area.height.saturating_sub(5)),
-    };
-    frame.render_widget(
-        Paragraph::new("V1.0.0")
-            .style(Style::default().fg(Color::DarkGray))
-            .alignment(Alignment::Center),
-        version_area,
     );
 }
 
