@@ -16,7 +16,9 @@ const MAX_INPUT_CHARS: usize = 5_000;
 
 static MODEL: OnceLock<Mutex<Option<LlamaModel>>> = OnceLock::new();
 
-fn root() -> PathBuf { crate::storage::summarizer_dir() }
+fn root() -> PathBuf {
+    crate::storage::summarizer_dir()
+}
 
 fn model_path() -> PathBuf {
     root().join("model").join(MODEL_FILE)
@@ -28,7 +30,9 @@ fn sha256_file(path: &Path) -> io::Result<String> {
     let mut buffer = [0u8; 64 * 1024];
     loop {
         let count = file.read(&mut buffer)?;
-        if count == 0 { break; }
+        if count == 0 {
+            break;
+        }
         hasher.update(&buffer[..count]);
     }
     Ok(format!("{:x}", hasher.finalize()))
@@ -38,7 +42,8 @@ fn sha256_file(path: &Path) -> io::Result<String> {
 pub(crate) fn initialize() -> Result<(), String> {
     let base = root();
     let model_dir = base.join("model");
-    fs::create_dir_all(&model_dir).map_err(|e| format!("Cannot create {}: {e}", model_dir.display()))?;
+    fs::create_dir_all(&model_dir)
+        .map_err(|e| format!("Cannot create {}: {e}", model_dir.display()))?;
 
     let instructions = base.join("instructions.md");
     if !instructions.exists() {
@@ -64,26 +69,27 @@ pub(crate) fn initialize() -> Result<(), String> {
     let partial = target.with_extension("gguf.part");
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(900))
-        .build().map_err(|e| format!("Cannot create model download client: {e}"))?;
-    let mut response = client.get(MODEL_URL).send()
+        .build()
+        .map_err(|e| format!("Cannot create model download client: {e}"))?;
+    let mut response = client
+        .get(MODEL_URL)
+        .send()
         .map_err(|e| format!("Summarizer model download failed: {e}"))?
         .error_for_status()
         .map_err(|e| format!("Summarizer model download failed: {e}"))?;
-    let mut file = File::create(&partial)
-        .map_err(|e| format!("Cannot create model file: {e}"))?;
+    let mut file = File::create(&partial).map_err(|e| format!("Cannot create model file: {e}"))?;
     io::copy(&mut response, &mut file)
         .map_err(|e| format!("Summarizer model download was interrupted: {e}"))?;
-    file.flush().map_err(|e| format!("Cannot flush model file: {e}"))?;
+    file.flush()
+        .map_err(|e| format!("Cannot flush model file: {e}"))?;
     drop(file);
 
-    let hash = sha256_file(&partial)
-        .map_err(|e| format!("Cannot verify downloaded model: {e}"))?;
+    let hash = sha256_file(&partial).map_err(|e| format!("Cannot verify downloaded model: {e}"))?;
     if hash != MODEL_SHA256 {
         let _ = fs::remove_file(&partial);
         return Err("Downloaded summarizer model failed SHA-256 verification.".into());
     }
-    fs::rename(&partial, &target)
-        .map_err(|e| format!("Cannot install summarizer model: {e}"))?;
+    fs::rename(&partial, &target).map_err(|e| format!("Cannot install summarizer model: {e}"))?;
     eprintln!("LazyAgent: summarizer model installed.");
     ensure_backend_loaded()
 }
@@ -92,7 +98,9 @@ pub(crate) fn initialize() -> Result<(), String> {
 /// the local model before the interactive application starts.
 fn ensure_backend_loaded() -> Result<(), String> {
     let lock = MODEL.get_or_init(|| Mutex::new(None));
-    let mut guard = lock.lock().map_err(|_| "llama.cpp backend lock was poisoned".to_string())?;
+    let mut guard = lock
+        .lock()
+        .map_err(|_| "llama.cpp backend lock was poisoned".to_string())?;
     if guard.is_none() {
         let model = LlamaModel::load_from_file(&model_path(), LlamaParams::default())
             .map_err(|e| format!("llama.cpp backend/model initialization failed: {e:?}"))?;
@@ -107,11 +115,17 @@ pub(crate) fn load_memory() -> Result<String, String> {
         .map_err(|e| format!("Cannot read summarizer memory: {e}"))
 }
 
-
 /// Generate a short conversation title with the bundled local model.
 pub(crate) fn generate_session_title(history: &[(String, String)]) -> Result<String, String> {
     let mut context = String::new();
-    for (role, content) in history.iter().rev().take(6).collect::<Vec<_>>().into_iter().rev() {
+    for (role, content) in history
+        .iter()
+        .rev()
+        .take(6)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
         let excerpt: String = content.chars().take(700).collect();
         context.push_str(&format!("\n{role}: {excerpt}"));
     }
@@ -119,22 +133,36 @@ pub(crate) fn generate_session_title(history: &[(String, String)]) -> Result<Str
         "You name saved software-assistant conversations. Give one concise title of 3 to 7 words. Describe the actual topic or task, not that it is a conversation. No quotes, markdown, numbering, or explanation.\n\nConversation:\n{context}\n\nTitle:"
     );
     let lock = MODEL.get_or_init(|| Mutex::new(None));
-    let mut guard = lock.lock().map_err(|_| "Local title model lock was poisoned".to_string())?;
+    let mut guard = lock
+        .lock()
+        .map_err(|_| "Local title model lock was poisoned".to_string())?;
     if guard.is_none() {
         let model = LlamaModel::load_from_file(&model_path(), LlamaParams::default())
             .map_err(|e| format!("Cannot load local title model: {e:?}"))?;
         *guard = Some(model);
     }
     let model = guard.as_ref().expect("model initialized");
-    let mut session = model.create_session(SessionParams::default())
+    let mut session = model
+        .create_session(SessionParams::default())
         .map_err(|e| format!("Cannot create title session: {e:?}"))?;
-    session.advance_context(prompt.as_bytes())
+    session
+        .advance_context(prompt.as_bytes())
         .map_err(|e| format!("Title prompt failed: {e:?}"))?;
-    let completion = session.start_completing_with(StandardSampler::default(), 48)
+    let completion = session
+        .start_completing_with(StandardSampler::default(), 48)
         .map_err(|e| format!("Title generation failed: {e:?}"))?;
-    let title = completion.into_strings().collect::<String>()
-        .lines().next().unwrap_or_default().trim().trim_matches('"').to_string();
-    if title.is_empty() { return Err("Local model returned an empty session title.".into()); }
+    let title = completion
+        .into_strings()
+        .collect::<String>()
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .trim_matches('"')
+        .to_string();
+    if title.is_empty() {
+        return Err("Local model returned an empty session title.".into());
+    }
     Ok(title.chars().take(64).collect())
 }
 
@@ -146,7 +174,14 @@ pub(crate) fn update_memory(history: &[(String, String)]) -> Result<String, Stri
     let memory_path = base.join("summarizer.md");
     let previous = fs::read_to_string(&memory_path).unwrap_or_default();
     let mut recent = String::new();
-    for (role, content) in history.iter().rev().take(12).collect::<Vec<_>>().into_iter().rev() {
+    for (role, content) in history
+        .iter()
+        .rev()
+        .take(12)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
         let excerpt: String = content.chars().take(350).collect();
         recent.push_str(&format!("\n[{role}] {excerpt}\n"));
     }
@@ -161,26 +196,37 @@ pub(crate) fn update_memory(history: &[(String, String)]) -> Result<String, Stri
     let prompt: String = prompt.chars().take(MAX_INPUT_CHARS + 4_000).collect();
 
     let lock = MODEL.get_or_init(|| Mutex::new(None));
-    let mut guard = lock.lock().map_err(|_| "Summarizer model lock was poisoned".to_string())?;
+    let mut guard = lock
+        .lock()
+        .map_err(|_| "Summarizer model lock was poisoned".to_string())?;
     if guard.is_none() {
         let model = LlamaModel::load_from_file(&model_path(), LlamaParams::default())
             .map_err(|e| format!("Cannot load local summarizer model: {e:?}"))?;
         *guard = Some(model);
     }
     let model = guard.as_ref().expect("model initialized");
-    let mut session = model.create_session(SessionParams::default())
+    let mut session = model
+        .create_session(SessionParams::default())
         .map_err(|e| format!("Cannot create summarizer session: {e:?}"))?;
-    session.advance_context(prompt.as_bytes())
+    session
+        .advance_context(prompt.as_bytes())
         .map_err(|e| format!("Summarizer prompt failed: {e:?}"))?;
-    let completion = session.start_completing_with(StandardSampler::default(), 512)
+    let completion = session
+        .start_completing_with(StandardSampler::default(), 512)
         .map_err(|e| format!("Summarizer generation failed: {e:?}"))?;
-    let mut summary = completion.into_strings().collect::<String>().trim().to_string();
+    let mut summary = completion
+        .into_strings()
+        .collect::<String>()
+        .trim()
+        .to_string();
     if summary.is_empty() {
         return Err("Summarizer returned empty memory; previous memory was preserved.".into());
     }
     if summary.chars().count() > MEMORY_LIMIT_CHARS {
         summary = summary.chars().take(MEMORY_LIMIT_CHARS).collect();
-        if let Some(last_break) = summary.rfind('\n') { summary.truncate(last_break); }
+        if let Some(last_break) = summary.rfind('\n') {
+            summary.truncate(last_break);
+        }
     }
 
     let temporary = memory_path.with_extension("md.tmp");
