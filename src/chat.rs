@@ -77,7 +77,7 @@ fn finalize_work_tool() -> serde_json::Value {
     serde_json::json!({
         "type": "function",
         "function": {
-            "name": "finalize_work",
+            "name": "finalize-work",
             "description": "Finish the current task and return the final user-facing report. Call this only when the requested work is complete or you must stop because it cannot be completed. Do not call it just to pause for a normal clarification question.",
             "parameters": {
                 "type": "object",
@@ -300,7 +300,7 @@ pub(crate) fn send_chat(
             for call in tool_calls {
                 let name = call["function"]["name"].as_str().unwrap_or_default();
                 let arguments = &call["function"]["arguments"];
-                if name == "finalize_work" {
+                if name == "finalize-work" {
                     let report = parse_finalize_work(arguments)?;
                     let mut completed_history = history.to_vec();
                     completed_history.push(("assistant".to_string(), report.clone()));
@@ -360,7 +360,7 @@ pub(crate) fn send_chat(
             let _ = crate::summarizer::update_memory(&completed_history);
             return Ok((answer, total_tokens, cached_tokens));
         }
-        return Err("Provider returned neither a message nor a finalize_work tool call.".into());
+        return Err("Provider returned neither a message nor a finalize-work tool call.".into());
     }
 
     Err("Agent reached the question limit for one request.".into())
@@ -506,7 +506,7 @@ fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Se
         let blocks = body["content"].as_array().cloned().unwrap_or_default();
         let tool_uses = blocks.iter().filter(|block| block["type"].as_str() == Some("tool_use")).collect::<Vec<_>>();
         if !tool_uses.is_empty() {
-            if let Some(tool) = tool_uses.iter().find(|tool| tool["name"].as_str() == Some("finalize_work")) {
+            if let Some(tool) = tool_uses.iter().find(|tool| tool["name"].as_str() == Some("finalize-work")) {
                 let report = parse_finalize_work(&tool["input"])?;
                 let mut completed = history.to_vec(); completed.push(("assistant".into(),report.clone()));
                 let _ = crate::summarizer::update_memory(&completed);
