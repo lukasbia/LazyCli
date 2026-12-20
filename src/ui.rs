@@ -308,6 +308,7 @@ pub(crate) fn draw_automation(frame: &mut Frame, app: &mut App) {
     let inner = block.inner(area);
     frame.render_widget(block, area);
     app.automation_plug_rects.clear();
+    app.automation_block_rects.clear();
     let mut y = inner.y;
     for (index, node) in app.automation.blocks.iter().enumerate() {
         if y + 2 >= inner.bottom() { break; }
@@ -319,6 +320,7 @@ pub(crate) fn draw_automation(frame: &mut Frame, app: &mut App) {
         let connection = node.next.map(|n| format!("→ block {}", n + 1)).unwrap_or_else(|| "not connected".into());
         let label = format!("{}  {}  {}", if selected { "›" } else { " " }, if node.message.is_empty() { "(empty message)" } else { node.message.as_str() }, connection);
         let card = Rect { x: inner.x + 2, y, width: inner.width.saturating_sub(4), height: 2 };
+        app.automation_block_rects.push((card, index));
         frame.render_widget(Paragraph::new(label).style(Style::default().fg(if selected { Color::White } else { Color::Gray })).block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(if selected { Color::White } else { Color::DarkGray })).title(format!(" block {} ", index + 1))), card);
         frame.render_widget(Paragraph::new("○"), left);
         frame.render_widget(Paragraph::new("○"), right);
@@ -327,7 +329,7 @@ pub(crate) fn draw_automation(frame: &mut Frame, app: &mut App) {
     let footer = if app.automation_editing {
         format!("Edit message: {}  ·  Enter save  ·  Esc cancel", app.automation_input)
     } else {
-        format!("{} blocks  ·  loop {}x  ·  ↑/↓ select  ·  a add  ·  e edit  ·  click output ○ then input ○ to connect  ·  ←/→ loop count  ·  r run  ·  s save  ·  Esc close", app.automation.blocks.len(), app.automation.loops)
+        format!("{} blocks  ·  loop {}x  ·  ↑/↓ select  ·  a add  ·  e edit  ·  double-click block to delete  ·  click output ○ then input ○ to connect  ·  ←/→ loop count (0 stops)  ·  r run  ·  s save  ·  Esc close", app.automation.blocks.len(), app.automation.loops)
     };
     let footer_area = Rect { x: inner.x, y: inner.bottom().saturating_sub(2), width: inner.width, height: 2 };
     frame.render_widget(Paragraph::new(footer).style(Style::default().fg(Color::DarkGray)).wrap(Wrap { trim: false }), footer_area);
