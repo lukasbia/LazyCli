@@ -8,7 +8,6 @@ use std::{
 #[derive(Clone)]
 pub(crate) struct SessionData {
     pub(crate) title: String,
-    pub(crate) updated_at: u128,
     pub(crate) messages: Vec<Message>,
 }
 
@@ -184,17 +183,7 @@ pub(crate) fn load_session(path: &Path) -> io::Result<SessionData> {
                     .to_string()
             })
     });
-    let updated_at = fs::metadata(path)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_millis())
-        .unwrap_or_default();
-    Ok(SessionData {
-        title,
-        updated_at,
-        messages,
-    })
+    Ok(SessionData { title, messages })
 }
 
 /// Return a compact, numbered list the agent can use to select an archived session.

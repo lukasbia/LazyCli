@@ -4,18 +4,20 @@ use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span, Text},
-    widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table, Wrap},
+    widgets::{Block, Borders, Clear, Paragraph, Wrap},
     Frame,
 };
+
+const ACCENT: Color = Color::Rgb(123, 181, 255);
 
 pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
     let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(4),
-            Constraint::Min(4),
-            Constraint::Length(4),
+            Constraint::Length(3),
+            Constraint::Min(3),
+            Constraint::Length(3),
         ])
         .split(area);
     draw_header(frame, rows[0], app);
@@ -46,47 +48,82 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
 }
 
 pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
-    let project = app.project_path.as_ref()
+    let project = app
+        .project_path
+        .as_ref()
         .map(|path| path.display().to_string())
-        .or_else(|| std::env::current_dir().ok().map(|path| path.display().to_string()))
+        .or_else(|| {
+            std::env::current_dir()
+                .ok()
+                .map(|path| path.display().to_string())
+        })
         .unwrap_or_else(|| "Current directory".into());
-    let title = if project.len() > area.width.saturating_sub(18) as usize {
-        format!("{}…", project.chars().rev().take(area.width.saturating_sub(19) as usize).collect::<String>().chars().rev().collect::<String>())
+    let title_width = area.width.saturating_sub(10) as usize;
+    let title = if project.chars().count() > title_width {
+        let tail = project
+            .chars()
+            .rev()
+            .take(title_width.saturating_sub(1))
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect::<String>();
+        if title_width == 0 {
+            String::new()
+        } else {
+            format!("…{tail}")
+        }
     } else {
         project
     };
 
-    let mut titlebar = vec![
-        Span::styled("● ", Style::default().fg(Color::Rgb(238, 96, 91))),
-        Span::styled("● ", Style::default().fg(Color::Rgb(240, 190, 75))),
-        Span::styled("● ", Style::default().fg(Color::Rgb(83, 190, 105))),
-        Span::styled("  FreeCli", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-        Span::styled(format!(" — {title}"), Style::default().fg(Color::Gray)),
-    ];
-    if titlebar.iter().map(Span::width).sum::<usize>() > area.width as usize {
-        titlebar.truncate(4);
-    }
-    frame.render_widget(Paragraph::new(Line::from(titlebar)), Rect {
-        x: area.x, y: area.y, width: area.width, height: 1,
-    });
+    let title_line = Line::from(vec![
+        Span::styled(
+            "FreeCli",
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(format!(" · {title}"), Style::default().fg(Color::Gray)),
+    ]);
+    frame.render_widget(
+        Paragraph::new(title_line).wrap(Wrap { trim: false }),
+        Rect {
+            x: area.x,
+            y: area.y,
+            width: area.width,
+            height: 1,
+        },
+    );
 
-    let provider = if app.config.provider.is_empty() { "No provider".to_string() } else { app.config.provider.clone() };
-    let model = if app.config.model.is_empty() { "Choose a model".to_string() } else { app.config.model.clone() };
+    let provider = if app.config.provider.is_empty() {
+        "No provider".to_string()
+    } else {
+        app.config.provider.clone()
+    };
+    let model = if app.config.model.is_empty() {
+        "Choose a model".to_string()
+    } else {
+        app.config.model.clone()
+    };
     frame.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled("FreeCli", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-            Span::styled(format!("  {provider} · {model}"), Style::default().fg(Color::Gray)),
-        ])),
-        Rect { x: area.x, y: area.y + 1, width: area.width, height: 1 },
+        Paragraph::new(Line::from(Span::styled(
+            format!("{provider}  ·  {model}"),
+            Style::default().fg(Color::DarkGray),
+        ))),
+        Rect {
+            x: area.x,
+            y: area.y + 1,
+            width: area.width,
+            height: 1,
+        },
     );
     frame.render_widget(
-        Paragraph::new(Span::styled(title, Style::default().fg(Color::DarkGray))),
-        Rect { x: area.x, y: area.y + 2, width: area.width, height: 1 },
-    );
-    frame.render_widget(
-        Paragraph::new("────────────────────────────────────────────────────────────────────────────────")
-            .style(Style::default().fg(Color::DarkGray)),
-        Rect { x: area.x, y: area.y + 3, width: area.width, height: 1 },
+        Paragraph::new("─".repeat(area.width as usize)).style(Style::default().fg(Color::DarkGray)),
+        Rect {
+            x: area.x,
+            y: area.y + 2,
+            width: area.width,
+            height: 1,
+        },
     );
 }
 
@@ -96,55 +133,102 @@ pub(crate) fn draw_setup(frame: &mut Frame, area: Rect, app: &App) {
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let mut lines = vec![
-        Line::from(Span::styled("Connect an AI provider", Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
-        Line::from(Span::styled("Configure the provider used by FreeCli.", Style::default().fg(Color::Gray))),
+        Line::from(Span::styled(
+            "Connect a provider",
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::styled(
+            "Add your endpoint, model, and API key.",
+            Style::default().fg(Color::Gray),
+        )),
         Line::from(""),
     ];
     for (index, label) in fields.iter().enumerate() {
-        let marker = if index == app.setup_field { "› " } else { "  " };
+        let marker = if index == app.setup_field {
+            "› "
+        } else {
+            "  "
+        };
         let value = if index == 3 && !app.setup_values[index].is_empty() {
             "•".repeat(app.setup_values[index].chars().count().min(24))
         } else {
             app.setup_values[index].clone()
         };
         lines.push(Line::from(vec![
-            Span::styled(marker, Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-            Span::styled(format!("{label}: "), Style::default().fg(Color::Gray)),
+            Span::styled(
+                marker,
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(format!("{label}  "), Style::default().fg(Color::Gray)),
             Span::styled(value, Style::default().fg(Color::White)),
         ]));
     }
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled("Tab / Enter: next field   Enter on API key: save   Esc: close", Style::default().fg(Color::DarkGray))));
-    frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+    lines.push(Line::from(Span::styled(
+        "Tab next field  ·  Enter save  ·  Esc close",
+        Style::default().fg(Color::DarkGray),
+    )));
+    frame.render_widget(
+        Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }),
+        inner,
+    );
 }
 
 pub(crate) fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
-    let divider = Paragraph::new("────────────────────────────────────────────────────────────────────────────────")
-        .style(Style::default().fg(Color::DarkGray));
-    frame.render_widget(divider, Rect { x: area.x, y: area.y, width: area.width, height: 1 });
-    let prompt = if app.busy { "· " } else { "> " };
+    frame.render_widget(
+        Paragraph::new("─".repeat(area.width as usize)).style(Style::default().fg(Color::DarkGray)),
+        Rect {
+            x: area.x,
+            y: area.y,
+            width: area.width,
+            height: 1,
+        },
+    );
+    let prompt = if app.busy { "· " } else { "› " };
     let input_line = Line::from(vec![
-        Span::styled(prompt, Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+        Span::styled(
+            prompt,
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+        ),
         Span::styled(app.input.as_str(), Style::default().fg(Color::White)),
-        if app.busy { Span::styled("  Working…", Style::default().fg(Color::DarkGray)) } else { Span::raw("") },
+        if app.busy {
+            Span::styled("  Working…", Style::default().fg(Color::DarkGray))
+        } else {
+            Span::raw("")
+        },
     ]);
     frame.render_widget(
         Paragraph::new(input_line).wrap(Wrap { trim: false }),
-        Rect { x: area.x, y: area.y + 1, width: area.width, height: 1 },
+        Rect {
+            x: area.x,
+            y: area.y + 1,
+            width: area.width,
+            height: 1,
+        },
     );
     let thinking = if app.config.thinking_level.is_empty() {
-        "Thinking off".to_string()
+        "Reasoning off".to_string()
     } else {
-        format!("Thinking {}", app.config.thinking_level)
+        format!("Reasoning {}", app.config.thinking_level)
     };
+    let hint = "Type / for actions  ·  Ctrl+C quit";
+    let gap = area
+        .width
+        .saturating_sub(hint.len() as u16 + thinking.len() as u16) as usize;
     let footer = Line::from(vec![
-        Span::styled("? for shortcuts", Style::default().fg(Color::DarkGray)),
-        Span::raw(" ".repeat(area.width.saturating_sub(25 + thinking.len() as u16) as usize)),
-        Span::styled(thinking.as_str(), Style::default().fg(Color::DarkGray)),
+        Span::styled(hint, Style::default().fg(Color::DarkGray)),
+        Span::raw(" ".repeat(gap)),
+        Span::styled(thinking, Style::default().fg(Color::DarkGray)),
     ]);
-    frame.render_widget(Paragraph::new(footer), Rect {
-        x: area.x, y: area.y + 2, width: area.width, height: 1,
-    });
+    frame.render_widget(
+        Paragraph::new(footer),
+        Rect {
+            x: area.x,
+            y: area.y + 2,
+            width: area.width,
+            height: 1,
+        },
+    );
 }
 
 pub(crate) fn semantic_color(text: &str) -> Color {
@@ -343,34 +427,59 @@ fn markdown_lines(markdown: &str) -> Vec<Line<'static>> {
     lines
 }
 
-pub(crate) fn conversation_lines(messages: &[Message], busy: bool, _model_name: &str) -> Vec<Line<'static>> {
+pub(crate) fn conversation_lines(
+    messages: &[Message],
+    busy: bool,
+    _model_name: &str,
+) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
-    let user_bg = Color::Rgb(62, 62, 62);
+    let user_bg = Color::Rgb(42, 46, 52);
 
-    for message in messages.iter().filter(|message| message.role == "assistant" || message.role == "user") {
+    for message in messages
+        .iter()
+        .filter(|message| message.role == "assistant" || message.role == "user")
+    {
         if !lines.is_empty() {
             lines.push(Line::from(""));
         }
         if message.role == "user" {
-            let content = if message.content.is_empty() { "(empty message)" } else { message.content.as_str() };
-            let rendered = markdown_lines(content);
-            for (index, line) in rendered.into_iter().enumerate() {
+            let content = if message.content.is_empty() {
+                "(empty message)"
+            } else {
+                message.content.as_str()
+            };
+            for (index, line) in markdown_lines(content).into_iter().enumerate() {
+                let label = if index == 0 { "You  " } else { "     " };
                 let mut spans = vec![Span::styled(
-                    if index == 0 { "> " } else { "  " },
-                    Style::default().fg(Color::White).bg(user_bg).add_modifier(Modifier::BOLD),
+                    label,
+                    Style::default()
+                        .fg(ACCENT)
+                        .bg(user_bg)
+                        .add_modifier(Modifier::BOLD),
                 )];
-                spans.extend(line.spans.into_iter().map(|span| Span::styled(span.content.to_string(), span.style.fg(Color::White).bg(user_bg))));
+                spans.extend(line.spans.into_iter().map(|span| {
+                    Span::styled(
+                        span.content.to_string(),
+                        span.style.fg(Color::White).bg(user_bg),
+                    )
+                }));
                 lines.push(Line::from(spans));
             }
         } else if message.content.is_empty() {
-            lines.push(Line::from(Span::styled("●  (empty response)", Style::default().fg(Color::DarkGray))));
+            lines.push(Line::from(Span::styled(
+                "FreeCli  (empty response)",
+                Style::default().fg(Color::DarkGray),
+            )));
         } else {
             for (index, line) in markdown_lines(&message.content).into_iter().enumerate() {
                 let mut spans = Vec::new();
                 if index == 0 {
-                    spans.push(Span::styled("● ", Style::default().fg(Color::White)));
+                    spans.push(Span::styled(
+                        "FreeCli  ",
+                        Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+                    ));
                 } else {
-                    spans.push(Span::raw("  "));
+                    spans.push(Span::raw("         "));
                 }
                 spans.extend(line.spans);
                 lines.push(Line::from(spans));
@@ -380,14 +489,23 @@ pub(crate) fn conversation_lines(messages: &[Message], busy: bool, _model_name: 
 
     if lines.is_empty() {
         lines.push(Line::from(Span::styled(
-            if busy { "●  Working…" } else { " " },
+            if busy {
+                "FreeCli  Waiting for the API response…"
+            } else {
+                " "
+            },
             Style::default().fg(Color::DarkGray),
         )));
     }
     lines
 }
 
-pub(crate) fn conversation_max_scroll(messages: &[Message], busy: bool, model_name: &str, area: Rect) -> u16 {
+pub(crate) fn conversation_max_scroll(
+    messages: &[Message],
+    busy: bool,
+    model_name: &str,
+    area: Rect,
+) -> u16 {
     let lines = conversation_lines(messages, busy, model_name);
     let inner_width = area.width.saturating_sub(2).max(1) as usize;
     let inner_height = area.height.saturating_sub(2) as usize;
@@ -414,7 +532,8 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
             .constraints([Constraint::Min(3), Constraint::Length(panel_height)])
             .split(area);
         app.conversation_rect = qrows[0];
-        let max_scroll = conversation_max_scroll(&app.messages, app.busy, &app.config.model, qrows[0]);
+        let max_scroll =
+            conversation_max_scroll(&app.messages, app.busy, &app.config.model, qrows[0]);
         let scroll = app
             .conversation_scroll
             .unwrap_or(max_scroll)
@@ -496,18 +615,18 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
 pub(crate) fn draw_model_picker(frame: &mut Frame, app: &mut App) {
     let area = centered_rect(72, 76, frame.area());
     frame.render_widget(Clear, area);
-    let block = Block::default().borders(Borders::NONE).title(" models · choose a model ");
+    let block = Block::default().borders(Borders::NONE);
     let inner = block.inner(area);
     frame.render_widget(block, area);
     app.model_row_rects.clear();
 
     let mut lines = vec![
         Line::from(Span::styled(
-            format!("Available models for {}", app.config.provider),
-            Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+            format!("Choose a model · {}", app.config.provider),
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
         )),
         Line::from(Span::styled(
-            "↑/↓ select   Enter choose   r refresh   Esc close",
+            "↑/↓ select  ·  Enter choose  ·  r refresh  ·  Esc close",
             Style::default().fg(Color::DarkGray),
         )),
         Line::from(""),
@@ -517,109 +636,197 @@ pub(crate) fn draw_model_picker(frame: &mut Frame, app: &mut App) {
     for (index, model) in app.models.iter().enumerate().skip(start).take(visible) {
         let selected = index == app.model_selected;
         let mut tags = Vec::new();
-        if model.reasoning { tags.push("reasoning"); }
-        if model.coding { tags.push("coding"); }
-        if model.free { tags.push("free"); }
-        let suffix = if tags.is_empty() { String::new() } else { format!("  · {}", tags.join(" · ")) };
+        if model.reasoning {
+            tags.push("reasoning");
+        }
+        if model.coding {
+            tags.push("coding");
+        }
+        if model.free {
+            tags.push("free");
+        }
+        let suffix = if tags.is_empty() {
+            String::new()
+        } else {
+            format!("  · {}", tags.join(" · "))
+        };
         lines.push(Line::from(vec![
             Span::styled(
                 if selected { "› " } else { "  " },
-                Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
             ),
-            Span::styled(model.name.as_str(), Style::default().fg(if selected { Color::White } else { Color::Gray })),
+            Span::styled(
+                model.name.as_str(),
+                Style::default().fg(if selected { Color::White } else { Color::Gray }),
+            ),
             Span::styled(suffix, Style::default().fg(Color::DarkGray)),
         ]));
-        let row = inner.y.saturating_add(3).saturating_add((index - start) as u16);
-        app.model_row_rects.push(Rect { x: inner.x, y: row, width: inner.width, height: 1 });
+        app.model_row_rects.push(Rect {
+            x: inner.x,
+            y: inner
+                .y
+                .saturating_add(3)
+                .saturating_add((index - start) as u16),
+            width: inner.width,
+            height: 1,
+        });
     }
     if app.models.is_empty() {
-        lines.push(Line::from(Span::styled("No models loaded yet.", Style::default().fg(Color::DarkGray))));
+        lines.push(Line::from(Span::styled(
+            "No models loaded yet. Press r to refresh.",
+            Style::default().fg(Color::DarkGray),
+        )));
     }
-    frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+    frame.render_widget(
+        Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }),
+        inner,
+    );
 }
 
 pub(crate) fn draw_provider_overlay(frame: &mut Frame, app: &mut App) {
     let area = centered_rect(72, 78, frame.area());
     frame.render_widget(Clear, area);
     let title = if app.provider_key_modal {
-        " provider setup · API key "
+        "Provider setup"
     } else {
-        " providers · choose a provider "
+        "Choose a provider"
     };
     let block = Block::default().borders(Borders::NONE).title(title);
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
     if app.provider_key_modal {
-        let provider = PROVIDERS.get(app.provider_selected).map(|p| p.name).unwrap_or("provider");
+        let provider = PROVIDERS
+            .get(app.provider_selected)
+            .map(|provider| provider.name)
+            .unwrap_or("provider");
         let masked = "•".repeat(app.provider_key_input.chars().count().min(48));
         let lines = vec![
             Line::from(Span::styled(
                 format!("Connect {provider}"),
-                Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
             )),
-            Line::from(Span::styled("Enter the API key for this provider.", Style::default().fg(Color::Gray))),
+            Line::from(Span::styled(
+                "Enter the API key for this provider.",
+                Style::default().fg(Color::Gray),
+            )),
             Line::from(""),
             Line::from(vec![
                 Span::styled("API key  ", Style::default().fg(Color::Gray)),
-                Span::styled(if masked.is_empty() { "› " } else { masked.as_str() }, Style::default().fg(Color::White)),
+                Span::styled(
+                    if masked.is_empty() {
+                        "› "
+                    } else {
+                        masked.as_str()
+                    },
+                    Style::default().fg(Color::White),
+                ),
             ]),
             Line::from(""),
-            Line::from(Span::styled("Enter save   Esc cancel", Style::default().fg(Color::DarkGray))),
+            Line::from(Span::styled(
+                "Enter save  ·  Esc cancel",
+                Style::default().fg(Color::DarkGray),
+            )),
         ];
-        frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+        frame.render_widget(
+            Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }),
+            inner,
+        );
         return;
     }
 
     app.provider_row_rects.clear();
     let mut lines = vec![
-        Line::from(Span::styled("Choose an AI provider", Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
-        Line::from(Span::styled("Existing provider credentials are reused when available.", Style::default().fg(Color::DarkGray))),
+        Line::from(Span::styled(
+            "Choose an AI provider",
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::styled(
+            "Saved credentials are reused when available.",
+            Style::default().fg(Color::DarkGray),
+        )),
         Line::from(""),
     ];
     let visible = inner.height.saturating_sub(4).max(1) as usize;
-    let start = app.provider_selected.saturating_sub(visible.saturating_sub(1));
+    let start = app
+        .provider_selected
+        .saturating_sub(visible.saturating_sub(1));
     for (index, provider) in PROVIDERS.iter().enumerate().skip(start).take(visible) {
         let selected = index == app.provider_selected;
         let configured = app.config.providers.contains_key(provider.name);
         lines.push(Line::from(vec![
-            Span::styled(if selected { "› " } else { "  " }, Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
-            Span::styled(provider.name, Style::default().fg(if selected { Color::White } else { Color::Gray })),
-            Span::styled(if configured { "  · configured" } else { "" }, Style::default().fg(Color::DarkGray)),
+            Span::styled(
+                if selected { "› " } else { "  " },
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                provider.name,
+                Style::default().fg(if selected { Color::White } else { Color::Gray }),
+            ),
+            Span::styled(
+                if configured { "  · configured" } else { "" },
+                Style::default().fg(Color::DarkGray),
+            ),
         ]));
-        app.provider_row_rects.push((Rect {
-            x: inner.x,
-            y: inner.y.saturating_add(3).saturating_add((index - start) as u16),
-            width: inner.width,
-            height: 1,
-        }, index));
+        app.provider_row_rects.push((
+            Rect {
+                x: inner.x,
+                y: inner
+                    .y
+                    .saturating_add(3)
+                    .saturating_add((index - start) as u16),
+                width: inner.width,
+                height: 1,
+            },
+            index,
+        ));
     }
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled("↑/↓ select   Enter continue   Esc close", Style::default().fg(Color::DarkGray))));
-    frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+    lines.push(Line::from(Span::styled(
+        "↑/↓ select  ·  Enter continue  ·  Esc close",
+        Style::default().fg(Color::DarkGray),
+    )));
+    frame.render_widget(
+        Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }),
+        inner,
+    );
 }
 
 pub(crate) fn draw_custom_answer(frame: &mut Frame, app: &App) {
     let area = centered_rect(72, 34, frame.area());
     frame.render_widget(Clear, area);
-    let block = Block::default().borders(Borders::NONE).title(" your answer ");
+    let block = Block::default().borders(Borders::NONE).title("Your answer");
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let prompt = app.pending_question.as_ref()
+    let prompt = app
+        .pending_question
+        .as_ref()
         .map(|question| question.prompt.as_str())
         .unwrap_or("Enter your answer");
     let lines = vec![
-        Line::from(Span::styled("Your response", Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
+        Line::from(Span::styled(
+            "Your response",
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+        )),
         Line::from(Span::styled(prompt, Style::default().fg(Color::Gray))),
         Line::from(""),
         Line::from(vec![
-            Span::styled("> ", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "› ",
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
             Span::styled(app.input.as_str(), Style::default().fg(Color::White)),
         ]),
         Line::from(""),
-        Line::from(Span::styled("Enter submit   Esc cancel", Style::default().fg(Color::DarkGray))),
+        Line::from(Span::styled(
+            "Enter submit  ·  Esc cancel",
+            Style::default().fg(Color::DarkGray),
+        )),
     ];
-    frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+    frame.render_widget(
+        Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }),
+        inner,
+    );
 }
 
 pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
@@ -629,7 +836,8 @@ pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
         ("/clear", "Clear the current conversation", "CONVERSATION"),
         ("/project", "Switch or open a project", "WORKSPACE"),
         ("/automations", "Manage automated tasks", "WORKSPACE"),
-        ("/connect", "Connect or change AI provider", "AI"),
+        ("/provider", "Choose or configure an AI provider", "AI"),
+        ("/connect", "Open provider setup", "AI"),
         ("/model", "Choose an AI model", "AI"),
         ("/thinking", "Adjust reasoning level", "AI"),
         ("/usage", "View usage statistics", "SETTINGS"),
@@ -644,27 +852,38 @@ pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
     if matches.is_empty() {
         return;
     }
-    let area = centered_rect(70, 70, frame.area());
+    let area = centered_rect(76, 70, frame.area());
     frame.render_widget(Clear, area);
-    let visible = area.height.saturating_sub(2).max(1) as usize;
+    let visible = area.height.saturating_sub(3).max(1) as usize;
     let start = app
         .overlay_scroll
         .min(matches.len().saturating_sub(1) as u16) as usize;
-    let mut lines = vec![Line::from(Span::styled(
-        "Find an action",
-        Style::default().add_modifier(Modifier::BOLD),
-    ))];
+    let mut lines = vec![
+        Line::from(Span::styled(
+            "Actions",
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::styled(
+            "Type to filter  ·  Enter to open",
+            Style::default().fg(Color::DarkGray),
+        )),
+    ];
     let mut previous_group = "";
     for (command, description, group) in matches.iter().skip(start).take(visible) {
         if *group != previous_group {
             lines.push(Line::from(Span::styled(
                 *group,
-                Style::default().fg(Color::DarkGray).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(Color::DarkGray)
+                    .add_modifier(Modifier::BOLD),
             )));
             previous_group = *group;
         }
         lines.push(Line::from(vec![
-            Span::styled(*command, Style::default().fg(Color::White)),
+            Span::styled(
+                *command,
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
             Span::raw("   "),
             Span::styled(*description, Style::default().fg(Color::Gray)),
         ]));
@@ -673,109 +892,278 @@ pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
         .block(
             Block::default()
                 .borders(Borders::NONE)
-                .title(" actions · wheel / PgUp / PgDn "),
+                .title("Commands · PgUp/PgDn to scroll"),
         )
         .wrap(Wrap { trim: false });
     frame.render_widget(menu, area);
 }
 
+fn draw_glyph(frame: &mut Frame, x: u16, y: u16, glyph: &str, style: Style) {
+    frame.render_widget(
+        Paragraph::new(Span::styled(glyph, style)),
+        Rect {
+            x,
+            y,
+            width: 1,
+            height: 1,
+        },
+    );
+}
+
+fn draw_connector(frame: &mut Frame, from: Rect, to: Rect, lane_x: u16, style: Style) {
+    let source_y = from.y;
+    let target_y = to.y;
+
+    if source_y < target_y {
+        for x in lane_x.saturating_add(1)..from.x {
+            draw_glyph(frame, x, source_y, "─", style);
+        }
+        draw_glyph(frame, lane_x, source_y, "┌", style);
+        for y in source_y.saturating_add(1)..target_y {
+            draw_glyph(frame, lane_x, y, "│", style);
+        }
+        draw_glyph(frame, lane_x, target_y, "└", style);
+    } else if source_y > target_y {
+        for x in lane_x.saturating_add(1)..from.x {
+            draw_glyph(frame, x, source_y, "─", style);
+        }
+        draw_glyph(frame, lane_x, source_y, "└", style);
+        for y in target_y.saturating_add(1)..source_y {
+            draw_glyph(frame, lane_x, y, "│", style);
+        }
+        draw_glyph(frame, lane_x, target_y, "┌", style);
+    }
+    for x in lane_x.saturating_add(1)..to.x {
+        draw_glyph(frame, x, target_y, "─", style);
+    }
+}
+
 pub(crate) fn draw_automation(frame: &mut Frame, app: &mut App) {
-    let area = centered_rect(86, 84, frame.area());
+    let area = centered_rect(88, 88, frame.area());
     frame.render_widget(Clear, area);
-    let block = Block::default()
-        .borders(Borders::NONE)
-        .title(" automation · message flow ");
+    let block = Block::default().borders(Borders::NONE);
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    app.automation_plug_rects.clear();
-    app.automation_block_rects.clear();
-    let mut y = inner.y;
-    let visible_blocks = inner.height.saturating_sub(2).saturating_div(3).max(1) as usize;
+
+    let footer_y = inner.bottom().saturating_sub(2);
+    let list_top = inner.y.saturating_add(1);
+    let list_height = footer_y.saturating_sub(list_top);
+    let visible_blocks = (list_height / 3).max(1) as usize;
     let start = app
         .automation_selected
         .saturating_sub(visible_blocks.saturating_sub(1));
-    for (index, node) in app.automation.blocks.iter().enumerate().skip(start) {
-        if y + 2 >= inner.bottom().saturating_sub(2) {
+    let end = (start + visible_blocks).min(app.automation.blocks.len());
+    let port_x = inner
+        .x
+        .saturating_add(9)
+        .min(inner.right().saturating_sub(1));
+    let card_x = port_x.saturating_add(2).min(inner.right());
+    let card_width = inner.right().saturating_sub(card_x);
+
+    app.automation_plug_rects.clear();
+    app.automation_block_rects.clear();
+
+    frame.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled(
+                "Automation",
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                format!(
+                    "  ·  {} blocks  ·  {} loops",
+                    app.automation.blocks.len(),
+                    app.automation.loops
+                ),
+                Style::default().fg(Color::DarkGray),
+            ),
+        ])),
+        Rect {
+            x: inner.x,
+            y: inner.y,
+            width: inner.width,
+            height: 1,
+        },
+    );
+
+    for source in start..end {
+        let Some(target) = app.automation.blocks.get(source).and_then(|node| node.next) else {
+            continue;
+        };
+        if target < start || target >= end || target == source {
+            continue;
+        }
+        let source_y = list_top + ((source - start) as u16 * 3) + 1;
+        let target_y = list_top + ((target - start) as u16 * 3);
+        let lane_count = port_x.saturating_sub(inner.x.saturating_add(2)).max(1);
+        let lane_x = inner.x.saturating_add(2) + (source as u16 % lane_count);
+        let style = Style::default().fg(if app.automation_connect_from == Some(source) {
+            ACCENT
+        } else {
+            Color::DarkGray
+        });
+        draw_connector(
+            frame,
+            Rect {
+                x: port_x,
+                y: source_y,
+                width: 1,
+                height: 1,
+            },
+            Rect {
+                x: port_x,
+                y: target_y,
+                width: 1,
+                height: 1,
+            },
+            lane_x,
+            style,
+        );
+    }
+
+    for index in start..end {
+        let y = list_top + ((index - start) as u16 * 3);
+        if y.saturating_add(1) >= footer_y {
             break;
         }
+        let node = &app.automation.blocks[index];
         let selected = index == app.automation_selected;
-        let left = Rect {
-            x: inner.x,
+        let has_input = app
+            .automation
+            .blocks
+            .iter()
+            .any(|candidate| candidate.next == Some(index));
+        let input_rect = Rect {
+            x: port_x,
             y,
-            width: 2.min(inner.width),
+            width: 1,
             height: 1,
         };
-        let right = Rect {
-            x: inner.right().saturating_sub(2),
-            y,
-            width: 2.min(inner.width),
+        let output_rect = Rect {
+            x: port_x,
+            y: y.saturating_add(1),
+            width: 1,
             height: 1,
         };
-        app.automation_plug_rects.push((left, index, false));
-        app.automation_plug_rects.push((right, index, true));
-        let connection = node
-            .next
-            .map(|n| format!("→ block {}", n + 1))
-            .unwrap_or_else(|| "not connected".into());
-        let label = format!(
-            "{}  {}  {}",
-            if selected { "›" } else { " " },
-            if node.message.is_empty() {
-                "(empty message)"
-            } else {
-                node.message.as_str()
-            },
-            connection
-        );
-        let card = Rect {
-            x: inner.x + 2,
-            y,
-            width: inner.width.saturating_sub(4),
-            height: 2,
+        app.automation_plug_rects.push((input_rect, index, false));
+        app.automation_plug_rects.push((output_rect, index, true));
+        let input_mark = if has_input { "●" } else { "○" };
+        let output_mark = if app.automation_connect_from == Some(index) {
+            "●"
+        } else if node.next.is_some() {
+            "○"
+        } else {
+            "○"
         };
-        app.automation_block_rects.push((card, index));
         frame.render_widget(
-            Paragraph::new(label)
-                .style(Style::default().fg(if selected { Color::White } else { Color::Gray }))
-                .block(
-                    Block::default()
-                        .borders(Borders::NONE)
-                        .title(format!(" block {} ", index + 1)),
-                ),
-            card,
+            Paragraph::new(Span::styled(
+                input_mark,
+                Style::default().fg(if has_input { ACCENT } else { Color::DarkGray }),
+            )),
+            input_rect,
         );
-        frame.render_widget(Paragraph::new("○"), left);
-        frame.render_widget(Paragraph::new("○"), right);
-        y = y.saturating_add(3);
+        frame.render_widget(
+            Paragraph::new(Span::styled(
+                output_mark,
+                Style::default().fg(if app.automation_connect_from == Some(index) {
+                    ACCENT
+                } else {
+                    Color::DarkGray
+                }),
+            )),
+            output_rect,
+        );
+
+        let next = node
+            .next
+            .map(|target| format!("Next → Block {:02}", target + 1))
+            .unwrap_or_else(|| "No next step".into());
+        let heading = Line::from(vec![
+            Span::styled(
+                if selected { "› " } else { "  " },
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                format!("Block {:02}", index + 1),
+                Style::default()
+                    .fg(if selected { ACCENT } else { Color::White })
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(format!("  ·  {next}"), Style::default().fg(Color::DarkGray)),
+        ]);
+        let message = if node.message.is_empty() {
+            "(empty message)"
+        } else {
+            node.message.as_str()
+        };
+        app.automation_block_rects.push((
+            Rect {
+                x: card_x,
+                y,
+                width: card_width,
+                height: 2,
+            },
+            index,
+        ));
+        frame.render_widget(
+            Paragraph::new(Text::from(vec![
+                heading,
+                Line::from(Span::styled(message, Style::default().fg(Color::Gray))),
+            ]))
+            .wrap(Wrap { trim: false }),
+            Rect {
+                x: card_x,
+                y,
+                width: card_width,
+                height: 2,
+            },
+        );
     }
+
     let footer = if app.automation_editing {
-        format!(
-            "Edit message: {}  ·  Enter save  ·  Esc cancel",
-            app.automation_input
-        )
+        vec![
+            Line::from(Span::styled(
+                format!("Edit message: {}", app.automation_input),
+                Style::default().fg(Color::White),
+            )),
+            Line::from(Span::styled(
+                "Enter save  ·  Esc cancel",
+                Style::default().fg(Color::DarkGray),
+            )),
+        ]
     } else {
-        format!("{} blocks  ·  loop {}x  ·  ↑/↓ or wheel scroll  ·  PgUp/PgDn page  ·  a add  ·  e edit  ·  double-click block to delete  ·  click output ○ then input ○ to connect  ·  ←/→ loop count (0 stops)  ·  r run  ·  s save  ·  Esc close", app.automation.blocks.len(), app.automation.loops)
-    };
-    let footer_area = Rect {
-        x: inner.x,
-        y: inner.bottom().saturating_sub(2),
-        width: inner.width,
-        height: 2,
+        let connection_hint = app
+            .automation_connect_from
+            .map(|source| {
+                format!(
+                    "Connecting from Block {:02}  ·  click an input  ·  Esc cancel",
+                    source + 1
+                )
+            })
+            .unwrap_or_else(|| "Click an output, then an input to draw a connection.".into());
+        vec![
+            Line::from(Span::styled(
+                "↑/↓ move  ·  a add  ·  e edit  ·  double-click delete  ·  r run  ·  s save  ·  Esc close",
+                Style::default().fg(Color::DarkGray),
+            )),
+            Line::from(Span::styled(connection_hint, Style::default().fg(Color::Gray))),
+        ]
     };
     frame.render_widget(
-        Paragraph::new(footer)
-            .style(Style::default().fg(Color::DarkGray))
-            .wrap(Wrap { trim: false }),
-        footer_area,
+        Paragraph::new(Text::from(footer)).wrap(Wrap { trim: false }),
+        Rect {
+            x: inner.x,
+            y: footer_y,
+            width: inner.width,
+            height: 2,
+        },
     );
 }
 
 pub(crate) fn draw_project_picker(frame: &mut Frame, app: &App) {
     let area = centered_rect(72, 64, frame.area());
     frame.render_widget(Clear, area);
-    let block = Block::default()
-        .borders(Borders::NONE)
-        .title(" project · open or create folder ");
+    let block = Block::default().borders(Borders::NONE).title("Projects");
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let visible = inner.height.saturating_sub(6).max(1) as usize;
@@ -784,7 +1172,7 @@ pub(crate) fn draw_project_picker(frame: &mut Frame, app: &App) {
         .saturating_sub(visible.saturating_sub(1));
     let mut lines = vec![Line::from(Span::styled(
         "Recent projects",
-        Style::default().add_modifier(Modifier::BOLD),
+        Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
     ))];
     if app.project_list.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -792,29 +1180,38 @@ pub(crate) fn draw_project_picker(frame: &mut Frame, app: &App) {
             Style::default().fg(Color::DarkGray),
         )));
     }
-    for (i, path) in app
+    for (index, path) in app
         .project_list
         .iter()
         .enumerate()
         .skip(start)
         .take(visible)
     {
-        let marker = if i == app.project_selected {
-            "›"
+        let marker = if index == app.project_selected {
+            "› "
         } else {
-            " "
+            "  "
         };
-        lines.push(Line::from(format!("{marker} {}", path.display())));
+        lines.push(Line::from(vec![
+            Span::styled(
+                marker,
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(path.display().to_string(), Style::default().fg(Color::Gray)),
+        ]));
     }
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
         "Folder path (type to create or enter):",
         Style::default().fg(Color::DarkGray),
     )));
-    lines.push(Line::from(app.project_input.as_str()));
+    lines.push(Line::from(Span::styled(
+        app.project_input.as_str(),
+        Style::default().fg(Color::White),
+    )));
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
-        "↑/↓ or wheel: scroll recent   PgUp/PgDn: page   type path   Enter open/create   Esc close",
+        "↑/↓ scroll  ·  type path  ·  Enter open  ·  Esc close",
         Style::default().fg(Color::DarkGray),
     )));
     frame.render_widget(
@@ -826,39 +1223,49 @@ pub(crate) fn draw_project_picker(frame: &mut Frame, app: &App) {
 pub(crate) fn draw_session_picker(frame: &mut Frame, app: &App) {
     let area = centered_rect(72, 64, frame.area());
     frame.render_widget(Clear, area);
-    let title = " conversations · local archive ".to_string();
-    let block = Block::default().borders(Borders::NONE).title(title);
+    let block = Block::default()
+        .borders(Borders::NONE)
+        .title("Conversations");
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let visible = inner.height.saturating_sub(2).max(1) as usize;
     let start = app
         .session_selected
         .saturating_sub(visible.saturating_sub(1));
-    let mut lines = Vec::new();
+    let mut lines = vec![Line::from(Span::styled(
+        "Saved conversations",
+        Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+    ))];
     if app.session_list.is_empty() {
         lines.push(Line::from(Span::styled(
             "No saved conversations yet.",
             Style::default().fg(Color::DarkGray),
         )));
     } else {
-        for (i, session) in app
+        for (index, session) in app
             .session_list
             .iter()
             .enumerate()
             .skip(start)
             .take(visible)
         {
-            let marker = if i == app.session_selected {
-                "›"
+            let marker = if index == app.session_selected {
+                "› "
             } else {
-                " "
+                "  "
             };
-            lines.push(Line::from(format!("{marker} {}", session.title)));
+            lines.push(Line::from(vec![
+                Span::styled(
+                    marker,
+                    Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(session.title.as_str(), Style::default().fg(Color::Gray)),
+            ]));
         }
     }
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
-        "↑/↓ or wheel: scroll   PgUp/PgDn: page   Enter load   Esc close",
+        "↑/↓ scroll  ·  Enter load  ·  Esc close",
         Style::default().fg(Color::DarkGray),
     )));
     frame.render_widget(
