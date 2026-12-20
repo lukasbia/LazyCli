@@ -15,21 +15,32 @@ pub(crate) struct Automation {
 
 impl Default for Automation {
     fn default() -> Self {
-        Self { blocks: vec![MessageBlock { message: String::new(), next: None }], loops: 1 }
+        Self {
+            blocks: vec![MessageBlock {
+                message: String::new(),
+                next: None,
+            }],
+            loops: 1,
+        }
     }
 }
 
-fn path() -> std::path::PathBuf { crate::storage::root().join("automations.json") }
+fn path() -> std::path::PathBuf {
+    crate::storage::root().join("automations.json")
+}
 
 pub(crate) fn load() -> Automation {
-    fs::read_to_string(path()).ok()
+    fs::read_to_string(path())
+        .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default()
 }
 
 pub(crate) fn save(data: &Automation) -> io::Result<()> {
     let path = path();
-    if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
     fs::write(path, serde_json::to_string_pretty(data).unwrap_or_default())
 }
 
