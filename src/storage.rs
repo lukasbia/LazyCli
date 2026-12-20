@@ -1,4 +1,3 @@
-use sha2::{Digest, Sha256};
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -28,9 +27,6 @@ pub(crate) fn conversations_dir() -> PathBuf {
     root()
         .join("lazyagent conversation")
         .join("conversation pack")
-}
-pub(crate) fn system_prompt_path() -> PathBuf {
-    root().join("systemprompt.md")
 }
 
 fn copy_file_if_missing(source: &Path, target: &Path) -> io::Result<()> {
@@ -98,22 +94,6 @@ pub(crate) fn initialize() -> io::Result<()> {
             &data.join("lazyagent conversation"),
             &base.join("lazyagent conversation"),
         )?;
-    }
-    let legacy_prompt = std::env::current_dir()
-        .unwrap_or_else(|_| PathBuf::from("."))
-        .join("systemprompt.md");
-    copy_file_if_missing(&legacy_prompt, &system_prompt_path())?;
-
-    // Refresh installations that still have the previous bundled default prompt.
-    // If the user edited their prompt, its contents differ and are preserved.
-    const PREVIOUS_DEFAULT_SHA256: &str =
-        "e051ae9cffe117cf8266ca36ca176f089c6247f872beb7ef39ef29ac8a5ef3d1";
-    let prompt_path = system_prompt_path();
-    if let Ok(existing) = fs::read(&prompt_path) {
-        let existing_hash = format!("{:x}", Sha256::digest(&existing));
-        if existing_hash == PREVIOUS_DEFAULT_SHA256 {
-            fs::write(&prompt_path, include_str!("../systemprompt.md"))?;
-        }
     }
     Ok(())
 }
