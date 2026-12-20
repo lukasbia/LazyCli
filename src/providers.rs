@@ -1,4 +1,4 @@
-use crate::{Config, ModelInfo};
+use crate::ModelInfo;
 use std::time::Duration;
 
 pub(crate) fn fetch_provider_models(provider: &str, base_url: &str, api_key: &str) -> Result<Vec<ModelInfo>, String> {
