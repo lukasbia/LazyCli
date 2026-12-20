@@ -189,7 +189,7 @@ pub(crate) struct App {
     pub(crate) model_row_rects: Vec<Rect>,
     pub(crate) provider_selected: usize,
     pub(crate) provider_key_input: String,
-    pub(crate) provider_row_rects: Vec<Rect>,
+    pub(crate) provider_row_rects: Vec<(Rect, usize)>,
     pub(crate) status: String,
     pub(crate) tokens: u64,
     pub(crate) cached: u64,
@@ -923,11 +923,11 @@ fn run(app: &mut App) -> io::Result<()> {
                             app.select_model(start + index);
                         }
                     } else if app.provider_picker {
-                        if let Some(index) = app.provider_row_rects.iter().position(|r| {
+                        if let Some((_, index)) = app.provider_row_rects.iter().find(|(r, _)| {
                             mouse.column >= r.x && mouse.column < r.right()
                                 && mouse.row >= r.y && mouse.row < r.bottom()
                         }) {
-                            app.choose_provider(index);
+                            app.choose_provider(*index);
                         }
                     }
                 }
