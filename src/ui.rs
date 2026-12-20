@@ -540,12 +540,19 @@ pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
     let start = app
         .overlay_scroll
         .min(matches.len().saturating_sub(1) as u16) as usize;
-    let mut lines = vec![Line::from(vec![
-        Span::styled("Command", Style::default().add_modifier(Modifier::BOLD)),
-        Span::raw("   "),
-        Span::styled("Action", Style::default().add_modifier(Modifier::BOLD)),
-    ])];
-    for (command, description) in matches.iter().skip(start).take(visible) {
+    let mut lines = vec![Line::from(Span::styled(
+        "Find an action",
+        Style::default().add_modifier(Modifier::BOLD),
+    ))];
+    let mut previous_group = "";
+    for (command, description, group) in matches.iter().skip(start).take(visible) {
+        if *group != previous_group {
+            lines.push(Line::from(Span::styled(
+                *group,
+                Style::default().fg(Color::DarkGray).add_modifier(Modifier::BOLD),
+            )));
+            previous_group = group;
+        }
         lines.push(Line::from(vec![
             Span::styled(*command, Style::default().fg(Color::White)),
             Span::raw("   "),
@@ -556,7 +563,7 @@ pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
         .block(
             Block::default()
                 .borders(Borders::NONE)
-                .title(" commands · wheel / PgUp / PgDn "),
+                .title(" actions · wheel / PgUp / PgDn "),
         )
         .wrap(Wrap { trim: false });
     frame.render_widget(menu, area);
