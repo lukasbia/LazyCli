@@ -11,7 +11,7 @@ use ratatui::{
     Frame,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 mod bunny;
 mod system_prompt;
 mod summarizer;
@@ -221,6 +221,8 @@ pub(crate) struct App {
     pub(crate) automation_input: String,
     pub(crate) automation_connect_from: Option<usize>,
     pub(crate) automation_plug_rects: Vec<(Rect, usize, bool)>,
+    pub(crate) automation_queue: VecDeque<String>,
+    pub(crate) automation_running: bool,
 }
 impl App {
     fn new() -> Self {
@@ -239,7 +241,7 @@ impl App {
             project_path: None, project_picker: false, project_input: String::new(), project_list: Vec::new(), project_selected: 0,
             session_picker: false, session_list: Vec::new(), session_selected: 0, active_session_path: None,
             conversation_button_rect: Rect::default(), conversation_rect: Rect::default(), conversation_scroll: None,
-            stats_open: false, system_prompt_editor: false, system_prompt_text: String::new(), usage_stats: usage::load(), automation_open: false, automation: automation::load(), automation_selected: 0, automation_editing: false, automation_input: String::new(), automation_connect_from: None, automation_plug_rects: Vec::new() }
+            stats_open: false, system_prompt_editor: false, system_prompt_text: String::new(), usage_stats: usage::load(), automation_open: false, automation: automation::load(), automation_selected: 0, automation_editing: false, automation_input: String::new(), automation_connect_from: None, automation_plug_rects: Vec::new(), automation_queue: VecDeque::new(), automation_running: false }
     }
     fn submit(&mut self) {
         let text = self.input.trim().to_string();
@@ -304,6 +306,35 @@ impl App {
         self.automation_editing = false;
         self.automation_connect_from = None;
         self.status = "Automation editor".into();
+    }
+    pub(crate) fn run_automation(&mut self) {
+        if self.busy { self.status = "Wait for the current response before running automation".into(); return; }
+        let mut path = Vec::new();
+        let mut current = Some(0usize);
+        let mut visited = std::collections::HashSet::new();
+        while let Some(index) = current {
+            if index >= self.automation.blocks.len() || !visited.insert(index) { break; }
+            let message = self.automation.blocks[index].message.trim();
+            if !message.is_empty() { path.push(message.to_string()); }
+            current = self.automation.blocks[index].next;
+        }
+        if path.is_empty() { self.status = "Add a message block before running automation".into(); return; }
+        self.automation_queue.clear();
+        for _ in 0..self.automation.loops.clamp(1, 100) { self.automation_queue.extend(path.iter().cloned()); }
+        self.automation_running = true;
+        self.automation_open = false;
+        self.status = format!("Running automation · {} messages queued", self.automation_queue.len());
+        self.submit_next_automation();
+    }
+    fn submit_next_automation(&mut self) {
+        if let Some(message) = self.automation_queue.pop_front() {
+            self.input = message;
+            self.submit();
+        } else {
+            self.automation_running = false;
+            self.status = "Automation completed".into();
+            self.logs.push("Automation completed.".into());
+        }
     }
     pub(crate) fn save_automation(&mut self) {
         self.status = match automation::save(&self.automation) { Ok(()) => "Automation saved".into(), Err(error) => format!("Could not save automation: {error}") };
@@ -480,6 +511,7 @@ impl App {
                             self.logs.push("Request failed.".into());
                         }
                     }
+                    if self.automation_running { self.submit_next_automation(); }
                 }
             }
         }
@@ -634,6 +666,7 @@ fn run(app: &mut App) -> io::Result<()> {
                                 KeyCode::Right => { app.automation.loops = (app.automation.loops + 1).min(100); app.save_automation(); }
                                 KeyCode::Left => { app.automation.loops = app.automation.loops.saturating_sub(1).max(1); app.save_automation(); }
                                 KeyCode::Char('s') => app.save_automation(),
+                                KeyCode::Char('r') => app.run_automation(),
                                 _ => {}
                             }
                         }
