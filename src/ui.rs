@@ -190,6 +190,8 @@ pub(crate) fn conversation_lines(messages: &[Message], busy: bool) -> Vec<Line<'
     let mut lines = Vec::new();
     for message in messages.iter().filter(|message| message.role == "assistant" || message.role == "user") {
         if !lines.is_empty() { lines.push(Line::from("")); }
+        let speaker = if message.role == "user" { "You" } else { "Lazy Agent" };
+        lines.push(Line::from(Span::styled(speaker, Style::default().fg(Color::White).add_modifier(Modifier::BOLD))));
         if message.content.is_empty() {
             lines.push(Line::from(Span::styled("(empty response)", Style::default().fg(Color::DarkGray))));
         } else {
