@@ -69,7 +69,9 @@ pub(crate) fn initialize() -> io::Result<()> {
     }
     if let Some(data) = dirs::data_dir() {
         let legacy = data.join("LazyAgent");
-        if legacy != base { copy_dir_if_missing(&legacy, &base)?; }
+        if legacy != base {
+            copy_dir_if_missing(&legacy, &base)?;
+        }
     }
     if let Some(config) = dirs::config_dir() {
         let legacy = config.join("lazy-cli");

@@ -386,6 +386,7 @@ pub(crate) fn perplexity_models() -> Vec<ModelInfo> {
     .collect()
 }
 
+#[cfg(test)]
 pub(crate) fn parse_opencode_models(body: &serde_json::Value) -> Result<Vec<ModelInfo>, String> {
     parse_provider_models("OpenCode", body)
 }
