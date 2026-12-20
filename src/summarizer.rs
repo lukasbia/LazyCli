@@ -113,10 +113,10 @@ pub(crate) fn generate_session_title(history: &[(String, String)]) -> Result<Str
     let mut context = String::new();
     for (role, content) in history.iter().rev().take(6).collect::<Vec<_>>().into_iter().rev() {
         let excerpt: String = content.chars().take(700).collect();
-        context.push_str(&format!("\\n{role}: {excerpt}"));
+        context.push_str(&format!("\n{role}: {excerpt}"));
     }
     let prompt = format!(
-        "You name saved software-assistant conversations. Give one concise title of 3 to 7 words. Describe the actual topic or task, not that it is a conversation. No quotes, markdown, numbering, or explanation.\\n\\nConversation:\\n{context}\\n\\nTitle:"
+        "You name saved software-assistant conversations. Give one concise title of 3 to 7 words. Describe the actual topic or task, not that it is a conversation. No quotes, markdown, numbering, or explanation.\n\nConversation:\n{context}\n\nTitle:"
     );
     let lock = MODEL.get_or_init(|| Mutex::new(None));
     let mut guard = lock.lock().map_err(|_| "Local title model lock was poisoned".to_string())?;
