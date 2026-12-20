@@ -129,6 +129,7 @@ enum Reply {
     Question { prompt: String, options: Vec<String>, answer_tx: Sender<String> },
     Finished(Result<(String, u64, u64), String>),
     Models(Result<Vec<ModelInfo>, String>),
+    SessionTitle { path: PathBuf, title: String },
 }
 pub(crate) struct PendingQuestion { prompt: String, options: Vec<String> }
 #[derive(Clone, Copy)]
@@ -292,8 +293,18 @@ impl App {
             .map(|m| (m.role.clone(), m.content.clone())).collect();
         let tx = self.tx.clone();
         let project_path = self.project_path.clone();
+        let session_path = self.active_session_path.clone();
         thread::spawn(move || {
             let result = send_chat(&config, &history, &tx, project_path);
+            if let (Ok((answer, _, _)), Some(path)) = (&result, session_path) {
+                if sessions::needs_title(&path) {
+                    let mut title_history = history.clone();
+                    title_history.push(("assistant".into(), answer.clone()));
+                    if let Ok(title) = summarizer::generate_session_title(&title_history) {
+                        let _ = tx.send(Reply::SessionTitle { path, title });
+                    }
+                }
+            }
             let _ = tx.send(Reply::Finished(result));
         });
     }
@@ -490,6 +501,12 @@ impl App {
                     if is_continue { self.status = "Press Enter to continue · automatic in 10 seconds".into(); }
                     self.question_answer_tx = Some(answer_tx);
                     self.custom_answer_mode = false;
+                }
+                Reply::SessionTitle { path, title } => {
+                    match sessions::set_title(&path, &title) {
+                        Ok(()) => self.logs.push(format!("Session named: {title}")),
+                        Err(error) => self.logs.push(format!("Could not save session title: {error}")),
+                    }
                 }
                 Reply::Models(result) => {
                     match result {
