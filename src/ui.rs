@@ -551,7 +551,7 @@ pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
                 *group,
                 Style::default().fg(Color::DarkGray).add_modifier(Modifier::BOLD),
             )));
-            previous_group = group;
+            previous_group = *group;
         }
         lines.push(Line::from(vec![
             Span::styled(*command, Style::default().fg(Color::White)),
