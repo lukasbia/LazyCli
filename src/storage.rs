@@ -53,7 +53,7 @@ fn copy_dir_if_missing(source: &Path, target: &Path) -> io::Result<()> {
         let to = target.join(entry.file_name());
         if entry.file_type()?.is_dir() {
             copy_dir_if_missing(&from, &to)?;
-        } else if entry.file_type()?.is_file() {
+        } else if entry.file_type()?.is_file() && !to.exists() {
             fs::copy(from, to)?;
         }
     }
@@ -67,7 +67,9 @@ pub(crate) fn initialize() -> io::Result<()> {
     // Preserve all existing LazyAgent data when upgrading to FreeCli.
     if let Some(local) = dirs::data_local_dir() {
         let legacy = local.join("LazyAgent");
-        if legacy != base { copy_dir_if_missing(&legacy, &base)?; }
+        if legacy != base {
+            copy_dir_if_missing(&legacy, &base)?;
+        }
     }
     if let Some(data) = dirs::data_dir() {
         let legacy = data.join("LazyAgent");
