@@ -7,7 +7,7 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
             app.open_project_picker();
             true
         }
-        "/automation" => {
+        "/automation" | "/automations" => {
             app.open_automation();
             true
         }
@@ -22,19 +22,19 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
             }
             true
         }
-        "/pastsession" => {
+        "/pastsession" | "/history" => {
             app.open_session_picker();
             true
         }
-        "/newsession" => {
+        "/newsession" | "/new" => {
             app.start_new_session();
             true
         }
-        "/stat" => {
+        "/stat" | "/usage" => {
             app.open_stats();
             true
         }
-        "/provider" | "/setup" => {
+        "/provider" | "/setup" | "/connect" => {
             app.open_provider_picker();
             true
         }
@@ -49,7 +49,7 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
             }
             true
         }
-        "/systempromt" => {
+        "/systempromt" | "/instructions" => {
             app.open_system_prompt_editor();
             true
         }
@@ -78,7 +78,7 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
             true
         }
         "/help" => {
-            app.messages.push(Message::new("assistant", "Commands: /automation, /project, /pastsession, /newsession, /stat, /provider, /models, /thinking, /systempromt, /system, /clear, /help, /quit".into()));
+            app.messages.push(Message::new("assistant", "Conversation: /new, /history, /clear · Workspace: /project, /automations · AI: /connect, /model, /thinking, /instructions · Settings: /usage, /help, /quit".into()));
             true
         }
         _ if input.starts_with("/thinking ") => {
