@@ -109,7 +109,7 @@ pub(crate) fn sessions_for_agent() -> String {
     if entries.is_empty() { return "No saved conversations are available.".into(); }
     entries.iter().enumerate().map(|(index, entry)| {
         format!("{}. {} (updated {})", index + 1, entry.title, entry.updated_at)
-    }).collect::<Vec<_>>().join("\\n")
+    }).collect::<Vec<_>>().join("\n")
 }
 
 /// Read one archived conversation by its 1-based position in the current session list.
@@ -118,11 +118,11 @@ pub(crate) fn read_session_for_agent(index: usize) -> Result<String, String> {
     let entry = entries.get(index.saturating_sub(1))
         .ok_or_else(|| format!("No saved conversation exists at index {index}. Call list_sessions first."))?;
     let data = load_session(&entry.path).map_err(|error| format!("Could not read session: {error}"))?;
-    let mut output = format!("# {}\\n\\n", entry.title);
+    let mut output = format!("# {}\n\n", entry.title);
     for message in data.messages {
         let role = if message.role == "user" { "User" } else { "Lazy Agent" };
-        output.push_str(&format!("## {role}\\n{}\\n\\n", message.content));
-        if output.chars().count() > 18_000 { output.push_str("\\n[Transcript truncated.]"); break; }
+        output.push_str(&format!("## {role}\n{}\n\n", message.content));
+        if output.chars().count() > 18_000 { output.push_str("\n[Transcript truncated.]"); break; }
     }
     Ok(output)
 }
