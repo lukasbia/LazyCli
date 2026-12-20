@@ -6,7 +6,7 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
     let rows = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(5), Constraint::Min(5), Constraint::Length(6)])
+        .constraints([Constraint::Length(6), Constraint::Min(5), Constraint::Length(6)])
         .split(area);
     draw_header(frame, rows[0], app);
     if app.setup { draw_setup(frame, rows[1], app); }
@@ -62,7 +62,7 @@ pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
         }
         Line::from(pixels)
     }).collect();
-    let logo_area = Rect { x: area.x, y: area.y, width: area.width, height: area.height };
+    let logo_area = Rect { x: area.x, y: area.y, width: area.width, height: area.height.saturating_sub(1) };
     app.conversation_button_rect = Rect { x: area.x, y: area.y, width: 11.min(area.width), height: 1.min(area.height) };
     frame.render_widget(
         Paragraph::new(" Chats ").style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD))
@@ -70,6 +70,8 @@ pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
         app.conversation_button_rect,
     );
     frame.render_widget(Paragraph::new(Text::from(logo)).alignment(Alignment::Center), logo_area);
+    let version_area = Rect { x: area.x, y: area.y.saturating_add(5), width: area.width, height: 1.min(area.height.saturating_sub(5)) };
+    frame.render_widget(Paragraph::new("V1.0.0").style(Style::default().fg(Color::DarkGray)).alignment(Alignment::Center), version_area);
 }
 
 pub(crate) fn semantic_color(text: &str) -> Color {
