@@ -44,26 +44,13 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
             } else {
                 app.messages.push(Message::new(
                     "assistant",
-                    "Connect a provider first with /provider.".into(),
+                    "Connect a provider first with /connect.".into(),
                 ));
             }
             true
         }
         "/systempromt" | "/instructions" => {
             app.open_system_prompt_editor();
-            true
-        }
-        "/system" => {
-            let path = crate::system_prompt::prompt_path();
-            let detail = match crate::system_prompt::load_prompt() {
-                Ok(prompt) => format!(
-                    "Main system prompt loaded from {} ({} characters).",
-                    path.display(),
-                    prompt.chars().count()
-                ),
-                Err(error) => error,
-            };
-            app.messages.push(Message::new("assistant", detail));
             true
         }
         "/quit" | "/exit" => {
