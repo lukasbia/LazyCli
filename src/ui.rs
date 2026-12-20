@@ -334,9 +334,9 @@ pub(crate) fn conversation_lines(messages: &[Message], busy: bool, model_name: &
         let speaker = if is_user {
             "You".to_string()
         } else if model_name.is_empty() {
-            "Ask model to do anything".to_string()
+            "Ask model".to_string()
         } else {
-            format!("Ask {model_name} to do anything")
+            format!("Ask {model_name}")
         };
 
         if is_user {
@@ -1003,7 +1003,7 @@ pub(crate) fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
     };
     let editor_lines = vec![
         if value.is_empty() {
-            Line::from(Span::styled("Type a message...", Style::default().fg(Color::DarkGray)))
+            Line::from(Span::styled("Ask anything...", Style::default().fg(Color::DarkGray)))
         } else {
             Line::from(value.as_str())
         },
