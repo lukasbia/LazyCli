@@ -845,6 +845,20 @@ fn run(app: &mut App) -> io::Result<()> {
                     }
                 }
                 Event::Mouse(mouse) if matches!(mouse.kind, MouseEventKind::ScrollUp | MouseEventKind::ScrollDown) => {
+                    let scroll_up = mouse.kind == MouseEventKind::ScrollUp;
+                    if app.automation_open && !app.automation_editing {
+                        app.automation_selected = if scroll_up { app.automation_selected.saturating_sub(3) } else { (app.automation_selected + 3).min(app.automation.blocks.len().saturating_sub(1)) };
+                    } else if app.system_prompt_editor || app.stats_open {
+                        app.overlay_scroll = if scroll_up { app.overlay_scroll.saturating_sub(3) } else { app.overlay_scroll.saturating_add(3) };
+                    } else if app.session_picker {
+                        app.session_selected = if scroll_up { app.session_selected.saturating_sub(3) } else { (app.session_selected + 3).min(app.session_list.len().saturating_sub(1)) };
+                    } else if app.project_picker {
+                        app.project_selected = if scroll_up { app.project_selected.saturating_sub(3) } else { (app.project_selected + 3).min(app.project_list.len().saturating_sub(1)) };
+                    } else if app.model_picker {
+                        app.model_selected = if scroll_up { app.model_selected.saturating_sub(3) } else { (app.model_selected + 3).min(app.models.len().saturating_sub(1)) };
+                    } else if app.provider_picker {
+                        app.provider_selected = if scroll_up { app.provider_selected.saturating_sub(3) } else { (app.provider_selected + 3).min(PROVIDERS.len() - 1) };
+                    } else {
                     let in_conversation = mouse.column >= app.conversation_rect.x
                         && mouse.column < app.conversation_rect.right()
                         && mouse.row >= app.conversation_rect.y
@@ -860,6 +874,7 @@ fn run(app: &mut App) -> io::Result<()> {
                             _ => current,
                         };
                         app.conversation_scroll = if next >= max { None } else { Some(next) };
+                    }
                     }
                 }
                 Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
