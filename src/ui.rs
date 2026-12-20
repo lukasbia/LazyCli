@@ -312,8 +312,10 @@ pub(crate) fn draw_automation(frame: &mut Frame, app: &mut App) {
     app.automation_plug_rects.clear();
     app.automation_block_rects.clear();
     let mut y = inner.y;
-    for (index, node) in app.automation.blocks.iter().enumerate() {
-        if y + 2 >= inner.bottom() { break; }
+    let visible_blocks = inner.height.saturating_sub(2).saturating_div(3).max(1) as usize;
+    let start = app.automation_selected.saturating_sub(visible_blocks.saturating_sub(1));
+    for (index, node) in app.automation.blocks.iter().enumerate().skip(start) {
+        if y + 2 >= inner.bottom().saturating_sub(2) { break; }
         let selected = index == app.automation_selected;
         let left = Rect { x: inner.x, y, width: 2.min(inner.width), height: 1 };
         let right = Rect { x: inner.right().saturating_sub(2), y, width: 2.min(inner.width), height: 1 };
@@ -348,7 +350,7 @@ pub(crate) fn draw_system_prompt_editor(frame: &mut Frame, app: &App) {
     let text = Paragraph::new(app.system_prompt_text.as_str())
         .style(Style::default().fg(Color::Gray))
         .wrap(Wrap { trim: false })
-        .scroll((0, 0));
+        .scroll((app.overlay_scroll, 0));
     frame.render_widget(text, Rect { x: inner.x, y: inner.y, width: inner.width, height: inner.height.saturating_sub(1) });
     let footer = "Ctrl+S: save   Esc: cancel   Enter: new line";
     frame.render_widget(Paragraph::new(footer).style(Style::default().fg(Color::DarkGray)),
@@ -415,8 +417,10 @@ pub(crate) fn draw_provider_overlay(frame: &mut Frame, app: &mut App) {
             .title(" choose an AI provider ");
         let inner = block.inner(area);
         frame.render_widget(block, area);
+        let visible = inner.height.saturating_sub(3).max(1) as usize;
+        let start = app.provider_selected.saturating_sub(visible.saturating_sub(1));
         let mut rows = vec![Row::new(vec!["Provider", "API"]).style(Style::default().add_modifier(Modifier::BOLD))];
-        for (i, provider) in PROVIDERS.iter().enumerate() {
+        for (i, provider) in PROVIDERS.iter().enumerate().skip(start).take(visible) {
             let marker = if i == app.provider_selected { "›" } else { " " };
             rows.push(Row::new(vec![
                 Cell::from(format!("{} {}", marker, provider.name)),
@@ -428,14 +432,14 @@ pub(crate) fn draw_provider_overlay(frame: &mut Frame, app: &mut App) {
         let table = Table::new(rows, [Constraint::Percentage(48), Constraint::Percentage(52)])
             .column_spacing(2);
         app.provider_row_rects.clear();
-        for i in 0..PROVIDERS.len() {
+        for i in start..PROVIDERS.len().min(start + visible) {
             app.provider_row_rects.push(Rect {
-                x: inner.x, y: inner.y + 1 + i as u16,
+                x: inner.x, y: inner.y + 1 + (i - start) as u16,
                 width: inner.width, height: 1,
             });
         }
-        frame.render_widget(table, inner);
-        let footer = "↑/↓: select   Enter: continue   Esc: close   Click: choose";
+        frame.render_widget(table, Rect { x: inner.x, y: inner.y, width: inner.width, height: inner.height.saturating_sub(1) });
+        let footer = "↑/↓ or wheel: scroll   PgUp/PgDn: page   Enter: continue   Esc: close";
         let footer_area = Rect { x: inner.x, y: inner.bottom().saturating_sub(1), width: inner.width, height: 1 };
         frame.render_widget(Paragraph::new(footer).style(Style::default().fg(Color::DarkGray)), footer_area);
     }
@@ -576,9 +580,11 @@ pub(crate) fn draw_project_picker(frame: &mut Frame, app: &App) {
     let block = Block::default().borders(Borders::ALL).title(" project · open or create folder ");
     let inner = block.inner(area);
     frame.render_widget(block, area);
+    let visible = inner.height.saturating_sub(5).max(1) as usize;
+    let start = app.project_selected.saturating_sub(visible.saturating_sub(1));
     let mut lines = vec![Line::from(Span::styled("Recent projects", Style::default().add_modifier(Modifier::BOLD)))];
     if app.project_list.is_empty() { lines.push(Line::from(Span::styled("No saved projects yet.", Style::default().fg(Color::DarkGray)))); }
-    for (i, path) in app.project_list.iter().enumerate() {
+    for (i, path) in app.project_list.iter().enumerate().skip(start).take(visible) {
         let marker = if i == app.project_selected { "›" } else { " " };
         lines.push(Line::from(format!("{marker} {}", path.display())));
     }
@@ -597,11 +603,13 @@ pub(crate) fn draw_session_picker(frame: &mut Frame, app: &App) {
     let block = Block::default().borders(Borders::ALL).title(title);
     let inner = block.inner(area);
     frame.render_widget(block, area);
+    let visible = inner.height.saturating_sub(2).max(1) as usize;
+    let start = app.session_selected.saturating_sub(visible.saturating_sub(1));
     let mut lines = Vec::new();
     if app.session_list.is_empty() {
         lines.push(Line::from(Span::styled("No saved conversations yet.", Style::default().fg(Color::DarkGray))));
     } else {
-        for (i, session) in app.session_list.iter().enumerate() {
+        for (i, session) in app.session_list.iter().enumerate().skip(start).take(visible) {
             let marker = if i == app.session_selected { "›" } else { " " };
             lines.push(Line::from(format!("{marker} {}", session.title)));
         }
@@ -663,7 +671,8 @@ pub(crate) fn draw_stats(frame: &mut Frame, app: &mut App) {
     lines.push(Line::from(Span::styled("Grey = no recorded usage   White = recorded usage   Esc = close", Style::default().fg(Color::DarkGray))));
     let paragraph = Paragraph::new(Text::from(lines))
         .alignment(Alignment::Center)
-        .wrap(Wrap { trim: false });
+        .wrap(Wrap { trim: false })
+        .scroll((app.overlay_scroll, 0));
     frame.render_widget(paragraph, inner);
 }
 
