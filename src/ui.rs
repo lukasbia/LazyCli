@@ -13,6 +13,7 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     else { draw_conversation(frame, rows[1], app); }
     draw_input(frame, rows[2], app);
     if app.system_prompt_editor { draw_system_prompt_editor(frame, app); }
+    else if app.automation_open { draw_automation(frame, app); }
     else if app.stats_open { draw_stats(frame, app); }
     else if app.project_picker { draw_project_picker(frame, app); }
     else if app.session_picker { draw_session_picker(frame, app); }
@@ -298,6 +299,38 @@ pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
         .block(Block::default().borders(Borders::ALL).title(" commands ").border_style(Style::default().fg(Color::DarkGray)))
         .column_spacing(2);
     frame.render_widget(table, area);
+}
+
+pub(crate) fn draw_automation(frame: &mut Frame, app: &mut App) {
+    let area = centered_rect(86, 84, frame.area());
+    frame.render_widget(Clear, area);
+    let block = Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::White)).title(" automation · message flow ");
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    app.automation_plug_rects.clear();
+    let mut y = inner.y;
+    for (index, node) in app.automation.blocks.iter().enumerate() {
+        if y + 2 >= inner.bottom() { break; }
+        let selected = index == app.automation_selected;
+        let left = Rect { x: inner.x, y, width: 2.min(inner.width), height: 1 };
+        let right = Rect { x: inner.right().saturating_sub(2), y, width: 2.min(inner.width), height: 1 };
+        app.automation_plug_rects.push((left, index, false));
+        app.automation_plug_rects.push((right, index, true));
+        let connection = node.next.map(|n| format!("→ block {}", n + 1)).unwrap_or_else(|| "not connected".into());
+        let label = format!("{}  {}  {}", if selected { "›" } else { " " }, if node.message.is_empty() { "(empty message)" } else { node.message.as_str() }, connection);
+        let card = Rect { x: inner.x + 2, y, width: inner.width.saturating_sub(4), height: 2 };
+        frame.render_widget(Paragraph::new(label).style(Style::default().fg(if selected { Color::White } else { Color::Gray })).block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(if selected { Color::White } else { Color::DarkGray })).title(format!(" block {} ", index + 1))), card);
+        frame.render_widget(Paragraph::new("○"), left);
+        frame.render_widget(Paragraph::new("○"), right);
+        y = y.saturating_add(3);
+    }
+    let footer = if app.automation_editing {
+        format!("Edit message: {}  ·  Enter save  ·  Esc cancel", app.automation_input)
+    } else {
+        format!("{} blocks  ·  loop {}x  ·  ↑/↓ select  ·  a add  ·  e edit  ·  click output ○ then input ○ to connect  ·  ←/→ loop count  ·  s save  ·  Esc close", app.automation.blocks.len(), app.automation.loops)
+    };
+    let footer_area = Rect { x: inner.x, y: inner.bottom().saturating_sub(2), width: inner.width, height: 2 };
+    frame.render_widget(Paragraph::new(footer).style(Style::default().fg(Color::DarkGray)).wrap(Wrap { trim: false }), footer_area);
 }
 
 pub(crate) fn draw_system_prompt_editor(frame: &mut Frame, app: &App) {
