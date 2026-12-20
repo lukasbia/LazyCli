@@ -188,14 +188,42 @@ fn markdown_lines(markdown: &str) -> Vec<Line<'static>> {
 
 pub(crate) fn conversation_lines(messages: &[Message], busy: bool) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
+    let card_bg = Color::Rgb(38, 38, 38);
+    let card_style = Style::default().bg(card_bg);
     for message in messages.iter().filter(|message| message.role == "assistant" || message.role == "user") {
-        if !lines.is_empty() { lines.push(Line::from("")); }
-        let speaker = if message.role == "user" { "You" } else { "Lazy Agent" };
-        lines.push(Line::from(Span::styled(speaker, Style::default().fg(Color::White).add_modifier(Modifier::BOLD))));
+        if !lines.is_empty() {
+            lines.push(Line::from(" "));
+        }
+        let is_user = message.role == "user";
+        let (marker, speaker) = if is_user { (":", "You") } else { ("●", "Lazy Agent") };
+        lines.push(Line::from(vec![
+            Span::styled("  ", card_style),
+            Span::styled(format!("{marker} "), Style::default().fg(Color::White).bg(card_bg).add_modifier(Modifier::BOLD)),
+            Span::styled(speaker.to_string(), Style::default().fg(Color::White).bg(card_bg).add_modifier(Modifier::BOLD)),
+            Span::styled("  ", card_style),
+        ]));
         if message.content.is_empty() {
-            lines.push(Line::from(Span::styled("(empty response)", Style::default().fg(Color::DarkGray))));
+            lines.push(Line::from(vec![
+                Span::styled("  (empty response)  ", Style::default().fg(Color::DarkGray).bg(card_bg))
+            ]));
         } else {
-            lines.extend(markdown_lines(&message.content));
+            for content_line in markdown_lines(&message.content) {
+                let mut spans = vec![Span::styled("  ", card_style)];
+                spans.extend(content_line.spans.into_iter().map(|span| {
+                    Span::styled(span.content.to_string(), span.style.bg(card_bg))
+                }));
+                spans.push(Span::styled("  ", card_style));
+                lines.push(Line::from(spans));
+            }
+        }
+        if !is_user && (message.tokens > 0 || !message.completed_at.is_empty()) {
+            let duration = if message.duration_ms >= 1000 {
+                format!("{:.1}s", message.duration_ms as f64 / 1000.0)
+            } else {
+                format!("{}ms", message.duration_ms)
+            };
+            let footer = format!("  {duration}  ·  {} tokens  ·  {}", message.tokens, if message.completed_at.is_empty() { "time unavailable" } else { &message.completed_at });
+            lines.push(Line::from(Span::styled(footer, Style::default().fg(Color::Gray).bg(card_bg))));
         }
     }
     if lines.is_empty() {
