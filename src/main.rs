@@ -12,7 +12,6 @@ use ratatui::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
-mod bunny;
 mod system_prompt;
 mod summarizer;
 mod providers;
@@ -27,7 +26,6 @@ mod automation;
 use providers::{fetch_provider_models, parse_provider_models, parse_opencode_models, perplexity_models, gemini_free_model};
 use chat::send_chat;
 use ui::{draw, semantic_color, conversation_lines};
-use bunny::{animation::BunnyState, renderer::BunnyWidget};
 use std::{
     fs,
     io,
@@ -195,7 +193,6 @@ pub(crate) struct App {
     pub(crate) cached: u64,
     pub(crate) tx: Sender<Reply>,
     pub(crate) rx: Receiver<Reply>,
-    pub(crate) tick: usize,
     pub(crate) should_quit: bool,
     pub(crate) project_path: Option<PathBuf>,
     pub(crate) project_picker: bool,
@@ -238,7 +235,7 @@ impl App {
             setup_values, busy: false, request_started: None, pending_question: None, pending_continue: false, continue_deadline: None, question_answer_tx: None, custom_answer_mode: false, question_row_rects: Vec::new(),
             provider_picker: false, provider_key_modal: false, model_picker: false, models: Vec::new(), model_selected: 0, model_row_rects: Vec::new(), provider_selected: 0, provider_key_input: String::new(), provider_row_rects: Vec::new(),
             status: "Ready".into(), tokens: 0, cached: 0,
-            tx, rx, tick: 0, should_quit: false,
+            tx, rx, should_quit: false,
             project_path: None, project_picker: false, project_input: String::new(), project_list: Vec::new(), project_selected: 0,
             session_picker: false, session_list: Vec::new(), session_selected: 0, active_session_path: None,
             conversation_button_rect: Rect::default(), conversation_rect: Rect::default(), conversation_scroll: None,
@@ -656,7 +653,6 @@ fn run(app: &mut App) -> io::Result<()> {
     let mut escape_pressed_at: Option<Instant> = None;
     execute!(io::stdout(), EnableMouseCapture)?;
     let result = loop {
-        app.tick = app.tick.wrapping_add(1);
         app.poll_reply();
         if app.pending_continue && !app.busy && app.continue_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
             app.input = "continue working".into();
