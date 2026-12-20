@@ -71,7 +71,7 @@ pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
         ["#.#", "#.#", ".#.", ".#.", ".#."], // Y
         ["###", "..#", ".#.", "#..", "###"], // Z
     ];
-    let letters = [11usize, 0, 19, 18, 0, 6, 4, 12, 16]; // LAZYAGENT
+    let letters = [5usize, 15, 4, 4, 2, 11, 8]; // FREECLI
     let logo: Vec<Line> = (0..5)
         .map(|row| {
             let mut pixels = Vec::new();
@@ -345,7 +345,7 @@ pub(crate) fn conversation_lines(messages: &[Message], busy: bool) -> Vec<Line<'
         let (marker, speaker) = if is_user {
             (":", "You")
         } else {
-            ("●", "Lazy Agent")
+            ("●", "FreeCli")
         };
         lines.push(Line::from(vec![
             Span::styled("  ", card_style),
@@ -541,7 +541,7 @@ pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
         ("/system", "Show the main system prompt status"),
         ("/clear", "Clear the conversation"),
         ("/help", "Show available commands"),
-        ("/quit", "Exit Lazy Agent"),
+        ("/quit", "Exit FreeCli"),
     ];
     let query = app.input.to_lowercase();
     let matches: Vec<_> = commands
@@ -1314,7 +1314,7 @@ pub(crate) fn draw_stats(frame: &mut Frame, app: &mut App) {
             } else {
                 Color::DarkGray
             };
-            // Use the same filled TUI glyph as the Lazy Agent wordmark instead of literal '#'.
+            // Use the same filled TUI glyph as the FreeCli wordmark instead of literal '#'.
             spans.push(Span::styled("█   ", Style::default().fg(color)));
         }
         lines.push(Line::from(spans));
@@ -1334,7 +1334,7 @@ pub(crate) fn draw_stats(frame: &mut Frame, app: &mut App) {
         ),
     ]));
     lines.push(Line::from(Span::styled(
-        "Lazy Agent has no built-in usage cap. AI providers may still enforce plan limits, quotas, rate limits, or billing.",
+        "FreeCli has no built-in usage cap. AI providers may still enforce plan limits, quotas, rate limits, or billing.",
         Style::default().fg(Color::DarkGray),
     )));
     lines.push(Line::from(""));
