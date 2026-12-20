@@ -3,6 +3,44 @@ use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
+pub(crate) fn supports_thinking(config: &Config) -> bool {
+    let provider = config.provider.to_ascii_lowercase();
+    let model = config.model.to_ascii_lowercase();
+    if provider == "anthropic" {
+        return model.contains("claude-3-7")
+            || model.contains("claude-sonnet-4")
+            || model.contains("claude-opus-4")
+            || model.contains("claude-4");
+    }
+    if provider == "openai" {
+        return model.starts_with("o1")
+            || model.starts_with("o3")
+            || model.starts_with("o4")
+            || model.starts_with("gpt-5");
+    }
+    if provider == "xai" {
+        return model.contains("grok-3-mini") || model.contains("grok-4");
+    }
+    if provider == "openrouter" {
+        return model.contains(":thinking")
+            || model.contains("deepseek-r1")
+            || model.contains("/o1")
+            || model.contains("/o3")
+            || model.contains("/o4")
+            || model.contains("claude-3-7")
+            || model.contains("claude-sonnet-4");
+    }
+    false
+}
+
+fn reasoning_effort(config: &Config) -> &'static str {
+    match config.thinking_level.as_str() {
+        "low" => "low",
+        "high" => "high",
+        _ => "medium",
+    }
+}
+
 fn provider_error(provider: &str, status: reqwest::StatusCode, headers: &reqwest::header::HeaderMap, body: &serde_json::Value) -> String {
     let message = body["error"]["message"].as_str()
         .or_else(|| body["message"].as_str())
@@ -226,13 +264,16 @@ pub(crate) fn send_chat(
     let mut cached_tokens = 0u64;
 
     for _ in 0..8 {
-        let request_body = serde_json::json!({
+        let mut request_body = serde_json::json!({
             "model": config.model,
             "messages": messages,
             "tools": [request_tool(), computer_tool(), finalize_work_tool()],
             "tool_choice": "auto",
             "stream": false
         });
+        if supports_thinking(config) {
+            request_body["reasoning_effort"] = serde_json::json!(reasoning_effort(config));
+        }
         let response = client
             .post(&url)
             .bearer_auth(&config.api_key)
@@ -450,7 +491,11 @@ fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Se
     let mut total_tokens = 0u64;
     let mut cached_tokens = 0u64;
     for _ in 0..8 {
-        let request_body = serde_json::json!({"model":config.model,"max_tokens":8192,"system":system,"messages":messages,"tools":[anthropic_request_tool(),anthropic_computer_tool(),anthropic_finalize_tool()]});
+        let mut request_body = serde_json::json!({"model":config.model,"max_tokens":8192,"system":system,"messages":messages,"tools":[anthropic_request_tool(),anthropic_computer_tool(),anthropic_finalize_tool()]});
+        if supports_thinking(config) {
+            let budget_tokens = match config.thinking_level.as_str() { "low" => 2048, "high" => 6144, _ => 4096 };
+            request_body["thinking"] = serde_json::json!({"type":"enabled","budget_tokens":budget_tokens});
+        }
         let response = client.post(&url).header("x-api-key",&config.api_key).header("anthropic-version","2023-06-01").json(&request_body).send().map_err(|e|format!("Anthropic request failed: {e}"))?;
         let status = response.status();
         let headers = response.headers().clone();
