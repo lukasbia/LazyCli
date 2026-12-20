@@ -293,14 +293,24 @@ pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
     if matches.is_empty() { return; }
     let area = centered_rect(58, 36, frame.area());
     frame.render_widget(Clear, area);
-    let rows = matches.iter().map(|(command, description)| {
-        Row::new(vec![Cell::from(*command), Cell::from(*description)])
-    });
-    let table = Table::new(rows, [Constraint::Length(13), Constraint::Min(12)])
-        .header(Row::new(vec!["Command", "Action"]).style(Style::default().add_modifier(Modifier::BOLD)))
-        .block(Block::default().borders(Borders::ALL).title(" commands ").border_style(Style::default().fg(Color::DarkGray)))
-        .column_spacing(2);
-    frame.render_widget(table, area);
+    let visible = area.height.saturating_sub(2).max(1) as usize;
+    let start = app.overlay_scroll.min(matches.len().saturating_sub(1) as u16) as usize;
+    let mut lines = vec![Line::from(vec![
+        Span::styled("Command", Style::default().add_modifier(Modifier::BOLD)),
+        Span::raw("   "),
+        Span::styled("Action", Style::default().add_modifier(Modifier::BOLD)),
+    ])];
+    for (command, description) in matches.iter().skip(start).take(visible) {
+        lines.push(Line::from(vec![
+            Span::styled(*command, Style::default().fg(Color::White)),
+            Span::raw("   "),
+            Span::styled(*description, Style::default().fg(Color::Gray)),
+        ]));
+    }
+    let menu = Paragraph::new(Text::from(lines))
+        .block(Block::default().borders(Borders::ALL).title(" commands · wheel / PgUp / PgDn ").border_style(Style::default().fg(Color::DarkGray)))
+        .wrap(Wrap { trim: false });
+    frame.render_widget(menu, area);
 }
 
 pub(crate) fn draw_automation(frame: &mut Frame, app: &mut App) {
@@ -580,7 +590,7 @@ pub(crate) fn draw_project_picker(frame: &mut Frame, app: &App) {
     let block = Block::default().borders(Borders::ALL).title(" project · open or create folder ");
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let visible = inner.height.saturating_sub(5).max(1) as usize;
+    let visible = inner.height.saturating_sub(6).max(1) as usize;
     let start = app.project_selected.saturating_sub(visible.saturating_sub(1));
     let mut lines = vec![Line::from(Span::styled("Recent projects", Style::default().add_modifier(Modifier::BOLD)))];
     if app.project_list.is_empty() { lines.push(Line::from(Span::styled("No saved projects yet.", Style::default().fg(Color::DarkGray)))); }
