@@ -84,7 +84,7 @@ fn provider_error(
         format!("\n{}", details.join(" · "))
     };
     if status.as_u16() == 429 {
-        format!("{provider} HTTP 429{kind}: {message}. The provider rejected this request due to a rate or quota limit; LazyAgent did not automatically retry it.{extra}")
+        format!("{provider} HTTP 429{kind}: {message}. The provider rejected this request due to a rate or quota limit; FreeCli did not automatically retry it.{extra}")
     } else {
         format!("{provider} HTTP {status}{kind}: {message}{extra}")
     }
