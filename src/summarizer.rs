@@ -107,6 +107,37 @@ pub(crate) fn load_memory() -> Result<String, String> {
         .map_err(|e| format!("Cannot read summarizer memory: {e}"))
 }
 
+
+/// Generate a short conversation title with the bundled local model.
+pub(crate) fn generate_session_title(history: &[(String, String)]) -> Result<String, String> {
+    let mut context = String::new();
+    for (role, content) in history.iter().rev().take(6).collect::<Vec<_>>().into_iter().rev() {
+        let excerpt: String = content.chars().take(700).collect();
+        context.push_str(&format!("\\n{role}: {excerpt}"));
+    }
+    let prompt = format!(
+        "You name saved software-assistant conversations. Give one concise title of 3 to 7 words. Describe the actual topic or task, not that it is a conversation. No quotes, markdown, numbering, or explanation.\\n\\nConversation:\\n{context}\\n\\nTitle:"
+    );
+    let lock = MODEL.get_or_init(|| Mutex::new(None));
+    let mut guard = lock.lock().map_err(|_| "Local title model lock was poisoned".to_string())?;
+    if guard.is_none() {
+        let model = LlamaModel::load_from_file(&model_path(), LlamaParams::default())
+            .map_err(|e| format!("Cannot load local title model: {e:?}"))?;
+        *guard = Some(model);
+    }
+    let model = guard.as_ref().expect("model initialized");
+    let mut session = model.create_session(SessionParams::default())
+        .map_err(|e| format!("Cannot create title session: {e:?}"))?;
+    session.advance_context(prompt.as_bytes())
+        .map_err(|e| format!("Title prompt failed: {e:?}"))?;
+    let completion = session.start_completing_with(StandardSampler::default(), 48)
+        .map_err(|e| format!("Title generation failed: {e:?}"))?;
+    let title = completion.into_strings().collect::<String>()
+        .lines().next().unwrap_or_default().trim().trim_matches('"').to_string();
+    if title.is_empty() { return Err("Local model returned an empty session title.".into()); }
+    Ok(title.chars().take(64).collect())
+}
+
 /// Generate a complete replacement memory from previous memory and recent work.
 pub(crate) fn update_memory(history: &[(String, String)]) -> Result<String, String> {
     let base = root();
