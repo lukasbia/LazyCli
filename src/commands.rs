@@ -4,6 +4,14 @@ use crate::{App, Message};
 pub(crate) fn handle(app: &mut App, input: &str) -> bool {
     match input {
         "/project" => { app.open_project_picker(); true }
+        "/thinking" => {
+            if !crate::chat::supports_thinking(&app.config) {
+                app.status = format!("Thinking levels are not supported by {} / {}.", app.config.provider, app.config.model);
+            } else {
+                app.status = format!("Current thinking level: {}. Use /thinking low, /thinking medium, or /thinking high.", app.config.thinking_level);
+            }
+            true
+        }
         "/pastsession" => { app.open_session_picker(); true }
         "/newsession" => { app.start_new_session(); true }
         "/stat" => { app.open_stats(); true }
@@ -48,6 +56,11 @@ pub(crate) fn handle(app: &mut App, input: &str) -> bool {
                 role: "assistant".into(),
                 content: "Commands: /project, /pastsession, /newsession, /stat, /provider, /models, /systempromt, /system, /clear, /help, /quit".into(),
             });
+            true
+        }
+        _ if input.starts_with("/thinking ") => {
+            let level = input.trim_start_matches("/thinking").trim();
+            app.set_thinking_level(level);
             true
         }
         _ => false,
