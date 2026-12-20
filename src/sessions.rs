@@ -49,7 +49,7 @@ fn parse_transcript(raw: &str) -> Vec<Message> {
         }
     }
     if let Some(previous) = role {
-        messages.push(Message { role: previous.into(), content: content.join("\n").trim().to_string() });
+        messages.push(Message { role: previous.into(), content: content.join("\n").trim().to_string(), duration_ms: 0, tokens: 0, completed_at: String::new() });
     }
     messages
 }
