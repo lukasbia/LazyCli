@@ -16,6 +16,7 @@ mod system_prompt;
 mod summarizer;
 mod providers;
 mod chat;
+mod computer;
 mod terminal;
 mod ui;
 mod commands;
