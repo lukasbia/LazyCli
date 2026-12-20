@@ -529,12 +529,12 @@ pub(crate) fn draw_command_menu(frame: &mut Frame, app: &App) {
     let query = app.input.to_lowercase();
     let matches: Vec<_> = commands
         .iter()
-        .filter(|(command, description, _)| command.starts_with(&query) || description.to_lowercase().contains(query.trim_start_matches("/")))
+        .filter(|(command, _, _)| command.starts_with(&query))
         .collect();
     if matches.is_empty() {
         return;
     }
-    let area = centered_rect(58, 36, frame.area());
+    let area = centered_rect(70, 70, frame.area());
     frame.render_widget(Clear, area);
     let visible = area.height.saturating_sub(2).max(1) as usize;
     let start = app
