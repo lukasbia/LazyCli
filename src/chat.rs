@@ -75,6 +75,89 @@ fn request_tool() -> serde_json::Value {
     })
 }
 
+fn computer_tool() -> serde_json::Value {
+    serde_json::json!({
+        "type": "function",
+        "function": {
+            "name": "computer",
+            "description": "Interact with the user's actual desktop. Use screenshot first to inspect the screen. Actions: screenshot; click with x,y and optional button left/right/middle; move with x,y; scroll with amount and optional axis vertical/horizontal; type with text; key with a named key such as Enter, Escape, Tab, Ctrl, Shift, Alt, arrows, or F1-F12. Coordinates are screen pixels from the top-left. After important actions, take another screenshot and inspect the result. Do not use this tool to execute terminal commands.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type":"string","enum":["screenshot","click","move","scroll","type","key"]},
+                    "x": {"type":"integer"},
+                    "y": {"type":"integer"},
+                    "button": {"type":"string","enum":["left","right","middle"]},
+                    "amount": {"type":"integer"},
+                    "axis": {"type":"string","enum":["vertical","horizontal"]},
+                    "text": {"type":"string"},
+                    "key": {"type":"string"}
+                },
+                "required": ["action"],
+                "additionalProperties": false
+            }
+        }
+    })
+}
+
+fn anthropic_computer_tool() -> serde_json::Value {
+    let tool = computer_tool()["function"].clone();
+    serde_json::json!({
+        "name": tool["name"],
+        "description": tool["description"],
+        "input_schema": tool["parameters"]
+    })
+}
+
+fn execute_computer(arguments: &serde_json::Value) -> crate::computer::ComputerResult {
+    let parsed = if let Some(raw) = arguments.as_str() {
+        match serde_json::from_str::<serde_json::Value>(raw) {
+            Ok(value) => value,
+            Err(error) => return crate::computer::ComputerResult {
+                text: format!("computer error: invalid arguments: {error}"),
+                screenshot_base64: None,
+            },
+        }
+    } else {
+        arguments.clone()
+    };
+    match crate::computer::execute(&parsed) {
+        Ok(result) => result,
+        Err(error) => crate::computer::ComputerResult {
+            text: format!("computer error: {error}"),
+            screenshot_base64: None,
+        },
+    }
+}
+
+fn openai_tool_result(name: &str, result: crate::computer::ComputerResult) -> serde_json::Value {
+    if name != "computer" {
+        return serde_json::Value::String(result.text);
+    }
+    let mut content = vec![serde_json::json!({"type":"text","text":result.text})];
+    if let Some(image) = result.screenshot_base64 {
+        content.push(serde_json::json!({
+            "type":"image_url",
+            "image_url":{"url":format!("data:image/png;base64,{image}")}
+        }));
+    }
+    serde_json::Value::Array(content)
+}
+
+fn anthropic_tool_result(name: &str, result: crate::computer::ComputerResult) -> serde_json::Value {
+    if name != "computer" {
+        return serde_json::Value::String(result.text);
+    }
+    let mut content = vec![serde_json::json!({"type":"text","text":result.text})];
+    if let Some(image) = result.screenshot_base64 {
+        content.push(serde_json::json!({
+            "type":"image",
+            "source":{"type":"base64","media_type":"image/png","data":image}
+        }));
+    }
+    serde_json::Value::Array(content)
+}
+
 fn anthropic_request_tool() -> serde_json::Value {
     let tool = request_tool()["function"].clone();
     serde_json::json!({
@@ -146,7 +229,7 @@ pub(crate) fn send_chat(
         let request_body = serde_json::json!({
             "model": config.model,
             "messages": messages,
-            "tools": [request_tool(), finalize_work_tool()],
+            "tools": [request_tool(), computer_tool(), finalize_work_tool()],
             "tool_choice": "auto",
             "stream": false
         });
@@ -184,14 +267,16 @@ pub(crate) fn send_chat(
                     return Ok((report, total_tokens, cached_tokens));
                 }
                 let result = if name == "request" {
-                    execute_request(arguments, &mut terminal_cwd)
+                    crate::computer::ComputerResult { text: execute_request(arguments, &mut terminal_cwd), screenshot_base64: None }
+                } else if name == "computer" {
+                    execute_computer(arguments)
                 } else {
-                    format!("Unsupported tool: {name}")
+                    crate::computer::ComputerResult { text: format!("Unsupported tool: {name}"), screenshot_base64: None }
                 };
                 messages.push(serde_json::json!({
                     "role": "tool",
                     "tool_call_id": call["id"],
-                    "content": result
+                    "content": openai_tool_result(name, result)
                 }));
             }
             continue;
@@ -365,7 +450,7 @@ fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Se
     let mut total_tokens = 0u64;
     let mut cached_tokens = 0u64;
     for _ in 0..8 {
-        let request_body = serde_json::json!({"model":config.model,"max_tokens":8192,"system":system,"messages":messages,"tools":[anthropic_request_tool(),anthropic_finalize_tool()]});
+        let request_body = serde_json::json!({"model":config.model,"max_tokens":8192,"system":system,"messages":messages,"tools":[anthropic_request_tool(),anthropic_computer_tool(),anthropic_finalize_tool()]});
         let response = client.post(&url).header("x-api-key",&config.api_key).header("anthropic-version","2023-06-01").json(&request_body).send().map_err(|e|format!("Anthropic request failed: {e}"))?;
         let status = response.status();
         let headers = response.headers().clone();
@@ -387,11 +472,13 @@ fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Se
             for tool in tool_uses {
                 let name = tool["name"].as_str().unwrap_or_default();
                 let result = if name == "request" {
-                    execute_request(&tool["input"], &mut terminal_cwd)
+                    crate::computer::ComputerResult { text: execute_request(&tool["input"], &mut terminal_cwd), screenshot_base64: None }
+                } else if name == "computer" {
+                    execute_computer(&tool["input"])
                 } else {
-                    format!("Unsupported tool: {name}")
+                    crate::computer::ComputerResult { text: format!("Unsupported tool: {name}"), screenshot_base64: None }
                 };
-                results.push(serde_json::json!({"type":"tool_result","tool_use_id":tool["id"],"content":result}));
+                results.push(serde_json::json!({"type":"tool_result","tool_use_id":tool["id"],"content":anthropic_tool_result(name, result)}));
             }
             messages.push(serde_json::json!({"role":"user","content":results}));
             continue;
