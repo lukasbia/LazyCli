@@ -738,6 +738,10 @@ fn run(app: &mut App) -> io::Result<()> {
                             KeyCode::Esc => { app.project_picker = false; app.project_input.clear(); }
                             KeyCode::Up => app.project_selected = app.project_selected.saturating_sub(1),
                             KeyCode::Down => app.project_selected = (app.project_selected + 1).min(app.project_list.len().saturating_sub(1)),
+                            KeyCode::PageUp => app.project_selected = app.project_selected.saturating_sub(8),
+                            KeyCode::PageDown => app.project_selected = (app.project_selected + 8).min(app.project_list.len().saturating_sub(1)),
+                            KeyCode::Home => app.project_selected = 0,
+                            KeyCode::End => app.project_selected = app.project_list.len().saturating_sub(1),
                             KeyCode::Enter => app.choose_project(),
                             KeyCode::Backspace => { app.project_input.pop(); }
                             KeyCode::Char(c) => app.project_input.push(c),
@@ -748,6 +752,10 @@ fn run(app: &mut App) -> io::Result<()> {
                             KeyCode::Esc => app.session_picker = false,
                             KeyCode::Up => app.session_selected = app.session_selected.saturating_sub(1),
                             KeyCode::Down => app.session_selected = (app.session_selected + 1).min(app.session_list.len().saturating_sub(1)),
+                            KeyCode::PageUp => app.session_selected = app.session_selected.saturating_sub(8),
+                            KeyCode::PageDown => app.session_selected = (app.session_selected + 8).min(app.session_list.len().saturating_sub(1)),
+                            KeyCode::Home => app.session_selected = 0,
+                            KeyCode::End => app.session_selected = app.session_list.len().saturating_sub(1),
                             KeyCode::Enter => app.load_selected_session(),
                             _ => {}
                         }
@@ -756,6 +764,10 @@ fn run(app: &mut App) -> io::Result<()> {
                             KeyCode::Esc => { app.model_picker = false; app.status = "Model selection closed".into(); }
                             KeyCode::Up => app.model_selected = app.model_selected.saturating_sub(1),
                             KeyCode::Down => app.model_selected = (app.model_selected + 1).min(app.models.len().saturating_sub(1)),
+                            KeyCode::PageUp => app.model_selected = app.model_selected.saturating_sub(8),
+                            KeyCode::PageDown => app.model_selected = (app.model_selected + 8).min(app.models.len().saturating_sub(1)),
+                            KeyCode::Home => app.model_selected = 0,
+                            KeyCode::End => app.model_selected = app.models.len().saturating_sub(1),
                             KeyCode::Enter => app.select_model(app.model_selected),
                             KeyCode::Char('r') => { app.model_picker = false; app.fetch_provider_models(); }
                             _ => {}
@@ -778,6 +790,10 @@ fn run(app: &mut App) -> io::Result<()> {
                             KeyCode::Esc => { app.provider_picker = false; app.status = "Provider selection cancelled".into(); }
                             KeyCode::Up => app.provider_selected = app.provider_selected.saturating_sub(1),
                             KeyCode::Down => app.provider_selected = (app.provider_selected + 1).min(PROVIDERS.len() - 1),
+                            KeyCode::PageUp => app.provider_selected = app.provider_selected.saturating_sub(8),
+                            KeyCode::PageDown => app.provider_selected = (app.provider_selected + 8).min(PROVIDERS.len() - 1),
+                            KeyCode::Home => app.provider_selected = 0,
+                            KeyCode::End => app.provider_selected = PROVIDERS.len() - 1,
                             KeyCode::Enter => app.choose_provider(app.provider_selected),
                             _ => {}
                         }
