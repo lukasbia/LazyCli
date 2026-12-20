@@ -114,6 +114,7 @@ pub(crate) fn sessions_for_agent() -> String {
 
 /// Read one archived conversation by its 1-based position in the current session list.
 pub(crate) fn read_session_for_agent(index: usize) -> Result<String, String> {
+    if index == 0 { return Err("Session indexes start at 1. Call list_sessions first.".into()); }
     let entries = list_sessions();
     let entry = entries.get(index.saturating_sub(1))
         .ok_or_else(|| format!("No saved conversation exists at index {index}. Call list_sessions first."))?;
