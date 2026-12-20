@@ -65,7 +65,7 @@ pub(crate) fn list_sessions() -> Vec<SessionEntry> {
             let metadata = fs::metadata(&transcript_path).ok()?;
             fs::read_to_string(&transcript_path).ok()?;
             let folder_title = entry.file_name().to_string_lossy().to_string();
-            let title = fs::read_to_string(path.join("title.txt")).ok().filter(|value| !value.trim().is_empty())
+            let title = fs::read_to_string(path.join("title.txt")).ok().filter(|value| !value.trim().is_empty() && value.trim() != "Naming session...")
                 .unwrap_or_else(|| folder_title.splitn(2, "--").last().unwrap_or(&folder_title).replace('-', " "));
             let updated_at = metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis();
             Some(SessionEntry { path, title, updated_at })
