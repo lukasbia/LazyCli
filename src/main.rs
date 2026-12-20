@@ -221,6 +221,8 @@ pub(crate) struct App {
     pub(crate) automation_input: String,
     pub(crate) automation_connect_from: Option<usize>,
     pub(crate) automation_plug_rects: Vec<(Rect, usize, bool)>,
+    pub(crate) automation_block_rects: Vec<(Rect, usize)>,
+    automation_last_click: Option<(usize, Instant)>,
     pub(crate) automation_queue: VecDeque<String>,
     pub(crate) automation_running: bool,
 }
@@ -241,15 +243,15 @@ impl App {
             project_path: None, project_picker: false, project_input: String::new(), project_list: Vec::new(), project_selected: 0,
             session_picker: false, session_list: Vec::new(), session_selected: 0, active_session_path: None,
             conversation_button_rect: Rect::default(), conversation_rect: Rect::default(), conversation_scroll: None,
-            stats_open: false, system_prompt_editor: false, system_prompt_text: String::new(), usage_stats: usage::load(), automation_open: false, automation: automation::load(), automation_selected: 0, automation_editing: false, automation_input: String::new(), automation_connect_from: None, automation_plug_rects: Vec::new(), automation_queue: VecDeque::new(), automation_running: false }
+            stats_open: false, system_prompt_editor: false, system_prompt_text: String::new(), usage_stats: usage::load(), automation_open: false, automation: automation::load(), automation_selected: 0, automation_editing: false, automation_input: String::new(), automation_connect_from: None, automation_plug_rects: Vec::new(), automation_block_rects: Vec::new(), automation_last_click: None, automation_queue: VecDeque::new(), automation_running: false }
     }
     fn submit(&mut self) {
         let text = self.input.trim().to_string();
-        if self.busy { return; }
         let text = if text.is_empty() && self.pending_continue { "continue working".to_string() } else { text };
         if text.is_empty() { return; }
         self.input.clear();
         if commands::handle(self, &text) { return; }
+        if self.busy { return; }
         if self.pending_question.is_some() {
             if !self.custom_answer_mode {
                 if let Ok(number) = text.parse::<usize>() {
@@ -299,7 +301,7 @@ impl App {
         });
     }
     pub(crate) fn open_automation(&mut self) {
-        self.automation = automation::load();
+        if !self.automation_running { self.automation = automation::load(); }
         if self.automation.blocks.is_empty() { self.automation = automation::Automation::default(); }
         self.automation_selected = 0;
         self.automation_open = true;
@@ -318,9 +320,10 @@ impl App {
             if !message.is_empty() { path.push(message.to_string()); }
             current = self.automation.blocks[index].next;
         }
+        if self.automation.loops == 0 { self.status = "Set the loop count above zero before running".into(); return; }
         if path.is_empty() { self.status = "Add a message block before running automation".into(); return; }
         self.automation_queue.clear();
-        for _ in 0..self.automation.loops.clamp(1, 100) { self.automation_queue.extend(path.iter().cloned()); }
+        for _ in 0..self.automation.loops.min(100) { self.automation_queue.extend(path.iter().cloned()); }
         self.automation_running = true;
         self.automation_open = false;
         self.status = format!("Running automation · {} messages queued", self.automation_queue.len());
@@ -335,6 +338,27 @@ impl App {
             self.status = "Automation completed".into();
             self.logs.push("Automation completed.".into());
         }
+    }
+    fn delete_automation_block(&mut self, index: usize) {
+        if index >= self.automation.blocks.len() { return; }
+        self.automation.blocks.remove(index);
+        for block in &mut self.automation.blocks {
+            block.next = match block.next {
+                Some(next) if next == index => None,
+                Some(next) if next > index => Some(next - 1),
+                other => other,
+            };
+        }
+        if self.automation.blocks.is_empty() {
+            self.automation.blocks.push(automation::MessageBlock { message: String::new(), next: None });
+        }
+        self.automation_selected = self.automation_selected.min(self.automation.blocks.len() - 1);
+        self.automation_connect_from = self.automation_connect_from.and_then(|from| {
+            if from == index { None } else if from > index { Some(from - 1) } else { Some(from) }
+        });
+        self.automation_last_click = None;
+        self.save_automation();
+        self.status = format!("Deleted block {}", index + 1);
     }
     pub(crate) fn save_automation(&mut self) {
         self.status = match automation::save(&self.automation) { Ok(()) => "Automation saved".into(), Err(error) => format!("Could not save automation: {error}") };
@@ -664,7 +688,7 @@ fn run(app: &mut App) -> io::Result<()> {
                                 KeyCode::Char('a') => { app.automation.blocks.push(automation::MessageBlock { message: String::new(), next: None }); app.automation_selected = app.automation.blocks.len()-1; app.automation_editing = true; }
                                 KeyCode::Char('e') | KeyCode::Enter => { app.automation_input = app.automation.blocks.get(app.automation_selected).map(|b| b.message.clone()).unwrap_or_default(); app.automation_editing = true; }
                                 KeyCode::Right => { app.automation.loops = (app.automation.loops + 1).min(100); app.save_automation(); }
-                                KeyCode::Left => { app.automation.loops = app.automation.loops.saturating_sub(1).max(1); app.save_automation(); }
+                                KeyCode::Left => { app.automation.loops = app.automation.loops.saturating_sub(1); if app.automation.loops == 0 && app.automation_running { app.automation_queue.clear(); app.automation_running = false; app.status = "Automation stopped".into(); } app.save_automation(); }
                                 KeyCode::Char('s') => app.save_automation(),
                                 KeyCode::Char('r') => app.run_automation(),
                                 _ => {}
@@ -804,6 +828,11 @@ fn run(app: &mut App) -> io::Result<()> {
                             else if let Some(from) = app.automation_connect_from.take() {
                                 if from != index && from < app.automation.blocks.len() { app.automation.blocks[from].next = Some(index); app.save_automation(); }
                             }
+                        } else if let Some((_, index)) = app.automation_block_rects.iter().find(|(rect, _)| mouse.column >= rect.x && mouse.column < rect.right() && mouse.row >= rect.y && mouse.row < rect.bottom()).copied() {
+                            let now = Instant::now();
+                            let double_click = app.automation_last_click.as_ref().is_some_and(|(last, at)| *last == index && now.duration_since(*at) <= Duration::from_millis(450));
+                            if double_click { app.delete_automation_block(index); }
+                            else { app.automation_selected = index; app.automation_last_click = Some((index, now)); }
                         }
                     } else if app.conversation_button_rect.width > 0
                         && mouse.column >= app.conversation_button_rect.x
