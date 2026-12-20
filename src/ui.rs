@@ -329,7 +329,7 @@ fn markdown_lines(markdown: &str) -> Vec<Line<'static>> {
     lines
 }
 
-pub(crate) fn conversation_lines(messages: &[Message], busy: bool) -> Vec<Line<'static>> {
+pub(crate) fn conversation_lines(messages: &[Message], busy: bool, model_name: &str) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     let card_bg = Color::Rgb(38, 38, 38);
     let card_style = Style::default().bg(card_bg);
@@ -344,7 +344,7 @@ pub(crate) fn conversation_lines(messages: &[Message], busy: bool) -> Vec<Line<'
         let (marker, speaker) = if is_user {
             (":", "You")
         } else {
-            ("●", "FreeCli")
+            ("●", if model_name.is_empty() { "Ask model to do anything".to_string() } else { format!("Ask {model_name} to do anything") }.leak())
         };
         lines.push(Line::from(vec![
             Span::styled("  ", card_style),
@@ -382,26 +382,7 @@ pub(crate) fn conversation_lines(messages: &[Message], busy: bool) -> Vec<Line<'
                 lines.push(Line::from(spans));
             }
         }
-        if !is_user && (message.tokens > 0 || !message.completed_at.is_empty()) {
-            let duration = if message.duration_ms >= 1000 {
-                format!("{:.1}s", message.duration_ms as f64 / 1000.0)
-            } else {
-                format!("{}ms", message.duration_ms)
-            };
-            let footer = format!(
-                "  {duration}  ·  {} tokens  ·  {}",
-                message.tokens,
-                if message.completed_at.is_empty() {
-                    "time unavailable"
-                } else {
-                    &message.completed_at
-                }
-            );
-            lines.push(Line::from(Span::styled(
-                footer,
-                Style::default().fg(Color::Gray).bg(card_bg),
-            )));
-        }
+
     }
     if lines.is_empty() {
         let placeholder = if busy {
@@ -417,8 +398,8 @@ pub(crate) fn conversation_lines(messages: &[Message], busy: bool) -> Vec<Line<'
     lines
 }
 
-pub(crate) fn conversation_max_scroll(messages: &[Message], busy: bool, area: Rect) -> u16 {
-    let lines = conversation_lines(messages, busy);
+pub(crate) fn conversation_max_scroll(messages: &[Message], busy: bool, model_name: &str, area: Rect) -> u16 {
+    let lines = conversation_lines(messages, busy, model_name);
     let inner_width = area.width.saturating_sub(2).max(1) as usize;
     let inner_height = area.height.saturating_sub(2) as usize;
     let visual_height: usize = lines
@@ -436,7 +417,7 @@ pub(crate) fn conversation_max_scroll(messages: &[Message], busy: bool, area: Re
 pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
     app.conversation_rect = area;
     app.question_row_rects.clear();
-    let lines = conversation_lines(&app.messages, app.busy);
+    let lines = conversation_lines(&app.messages, app.busy, &app.config.model);
     if let Some(question) = &app.pending_question {
         let panel_height = (question.options.len() as u16 + 4).clamp(5, 13);
         let qrows = Layout::default()
@@ -444,7 +425,7 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
             .constraints([Constraint::Min(3), Constraint::Length(panel_height)])
             .split(area);
         app.conversation_rect = qrows[0];
-        let max_scroll = conversation_max_scroll(&app.messages, app.busy, qrows[0]);
+        let max_scroll = conversation_max_scroll(&app.messages, app.busy, &app.config.model, qrows[0]);
         let scroll = app
             .conversation_scroll
             .unwrap_or(max_scroll)
@@ -504,7 +485,7 @@ pub(crate) fn draw_conversation(frame: &mut Frame, area: Rect, app: &mut App) {
             question_inner,
         );
     } else {
-        let max_scroll = conversation_max_scroll(&app.messages, app.busy, area);
+        let max_scroll = conversation_max_scroll(&app.messages, app.busy, &app.config.model, area);
         let scroll = app
             .conversation_scroll
             .unwrap_or(max_scroll)
@@ -1008,88 +989,16 @@ pub(crate) fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
         return;
     }
 
-    // Keep the message editor on the left and move usage details into a
-    // dedicated right-hand column. Provider/model status sits at the bottom.
-    let columns = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(74), Constraint::Percentage(26)])
-        .split(inner);
-
-    let mut editor_lines = vec![
+    let editor_lines = vec![
         if value.is_empty() {
-            Line::from(Span::styled(
-                "Type a message...",
-                Style::default().fg(Color::DarkGray),
-            ))
+            Line::from(Span::styled("Type a message...", Style::default().fg(Color::DarkGray)))
         } else {
             Line::from(value.as_str())
         },
-        Line::from(""),
     ];
-
-    if app.busy {
-        let animation = "<  Lazy Agent  >";
-        let spans = animation
-            .chars()
-            .map(|pixel| {
-                let (symbol, color) = match pixel {
-                    '#' => ("█", Color::Gray),
-                    '%' => ("░", Color::DarkGray),
-                    '<' => ("‹", Color::DarkGray),
-                    '>' => ("›", Color::DarkGray),
-                    _ => (" ", Color::DarkGray),
-                };
-                Span::styled(symbol, Style::default().fg(color))
-            })
-            .collect::<Vec<_>>();
-        editor_lines.push(Line::from(spans));
-    } else {
-        editor_lines.push(Line::from(""));
-    }
-
-    let provider_label = if app.config.provider.is_empty() {
-        "No provider · type / to connect".to_string()
-    } else {
-        if crate::chat::supports_thinking(&app.config) {
-            format!(
-                "{} · {} · thinking: {}",
-                app.config.provider, app.config.model, app.config.thinking_level
-            )
-        } else {
-            format!("{} · {}", app.config.provider, app.config.model)
-        }
-    };
-    editor_lines.push(Line::from(Span::styled(
-        provider_label,
-        Style::default().fg(Color::DarkGray),
-    )));
     frame.render_widget(
         Paragraph::new(Text::from(editor_lines)).wrap(Wrap { trim: false }),
-        columns[0],
-    );
-
-    let usage_lines = vec![
-        Line::from(Span::styled("tokens", Style::default().fg(Color::DarkGray))),
-        Line::from(Span::styled(
-            format_tokens(app.tokens),
-            Style::default()
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD),
-        )),
-        Line::from(Span::styled(
-            "context",
-            Style::default().fg(Color::DarkGray),
-        )),
-        Line::from(Span::styled(
-            format_tokens(app.cached),
-            Style::default()
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD),
-        )),
-    ];
-    frame.render_widget(
-        Paragraph::new(Text::from(usage_lines)).alignment(Alignment::Right),
-        columns[1],
+        inner,
     );
 }
 pub(crate) fn draw_setup(frame: &mut Frame, area: Rect, app: &App) {
