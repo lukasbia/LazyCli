@@ -259,8 +259,9 @@ impl App {
         let history: Vec<(String, String)> = self.messages.iter()
             .map(|m| (m.role.clone(), m.content.clone())).collect();
         let tx = self.tx.clone();
+        let project_path = self.project_path.clone();
         thread::spawn(move || {
-            let result = send_chat(&config, &history, &tx, self.project_path.clone());
+            let result = send_chat(&config, &history, &tx, project_path);
             let _ = tx.send(Reply::Finished(result));
         });
     }
