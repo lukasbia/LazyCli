@@ -40,7 +40,7 @@ fn parse_transcript(raw: &str) -> Vec<Message> {
     for line in raw.lines() {
         if line == "## User" || line == "## LazyAgent" {
             if let Some(previous) = role.take() {
-                messages.push(Message { role: previous.into(), content: content.join("\n").trim().to_string() });
+                messages.push(Message { role: previous.into(), content: content.join("\n").trim().to_string(), duration_ms: 0, tokens: 0, completed_at: String::new() });
             }
             role = Some(if line == "## User" { "user" } else { "assistant" });
             content.clear();
