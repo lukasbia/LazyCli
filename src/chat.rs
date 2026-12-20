@@ -275,10 +275,10 @@ pub(crate) fn send_chat(
     }
     let url = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
     let system_prompt = system_prompt::load_prompt()?;
-    let mut messages: Vec<serde_json::Value> = vec![serde_json::json!({
-        "role": "system",
-        "content": system_prompt
-    })];
+    let mut messages: Vec<serde_json::Value> = vec![
+        serde_json::json!({"role":"system","content":system_prompt}),
+        serde_json::json!({"role":"system","content":"Session archive: You can call list_sessions to discover saved conversations, then read_session with a returned 1-based index to inspect one. Use these tools when the user refers to an earlier conversation, asks what was decided before, or asks you to continue previous work. Do not claim to remember a session you have not read. Read only the relevant sessions."})
+    ];
 
     if let Ok(memory) = crate::summarizer::load_memory() {
         if !memory.trim().is_empty() {
@@ -519,7 +519,7 @@ fn anthropic_finalize_tool() -> serde_json::Value {
 }
 fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Sender<Reply>, mut terminal_cwd: PathBuf) -> Result<(String, u64, u64), String> {
     let url = format!("{}/messages", config.base_url.trim_end_matches('/'));
-    let system = system_prompt::load_prompt()?;
+    let system = format!("{}\\n\\nSession archive: You can call list_sessions to discover saved conversations, then read_session with a returned 1-based index to inspect one. Use these tools when the user refers to an earlier conversation, asks what was decided before, or asks you to continue previous work. Do not claim to remember a session you have not read. Read only the relevant sessions.", system_prompt::load_prompt()?);
     let mut messages: Vec<serde_json::Value> = Vec::new();
     if let Ok(memory) = crate::summarizer::load_memory() {
         if !memory.trim().is_empty() {
