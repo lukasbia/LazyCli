@@ -1627,7 +1627,7 @@ mod tests {
             .join("\n");
         assert!(text.contains("You"));
         assert!(text.contains("hello"));
-        assert!(text.contains("Ask gpt-test to do anything"));
+        assert!(!text.contains("Ask gpt-test"));
         assert!(text.contains("API response"));
     }
 
