@@ -27,7 +27,10 @@ impl RequestResult {
 /// The only command execution entry point exposed to the agent's request tool.
 /// Every request starts in the last known directory and reports the resulting
 /// directory so directory changes persist across sequential tool calls.
-pub(crate) fn request(command: &str, working_directory: &mut PathBuf) -> Result<RequestResult, String> {
+pub(crate) fn request(
+    command: &str,
+    working_directory: &mut PathBuf,
+) -> Result<RequestResult, String> {
     let command = command.trim();
     if command.is_empty() {
         return Err("request.command must not be empty".into());
@@ -60,7 +63,15 @@ fn run_shell(command: &str, working_directory: &Path) -> Result<Output, String> 
         "$ErrorActionPreference = 'Continue'; Set-Location -LiteralPath $env:LAZY_AGENT_CWD; $global:LASTEXITCODE = 0; Invoke-Expression $env:LAZY_AGENT_COMMAND; $lazyExit = if ($?) {{ if ($null -eq $LASTEXITCODE) {{ 0 }} else {{ $LASTEXITCODE }} }} else {{ 1 }}; [Console]::Out.WriteLine('{CWD_MARKER}' + (Get-Location).Path); exit $lazyExit"
     );
     Command::new("powershell.exe")
-        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script])
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &script,
+        ])
         .env("LAZY_AGENT_CWD", working_directory)
         .env("LAZY_AGENT_COMMAND", command)
         .output()
@@ -114,7 +125,9 @@ mod tests {
     #[test]
     fn rejects_empty_commands() {
         let mut cwd = std::env::current_dir().unwrap();
-        assert!(request("  ", &mut cwd).unwrap_err().contains("must not be empty"));
+        assert!(request("  ", &mut cwd)
+            .unwrap_err()
+            .contains("must not be empty"));
     }
 
     #[test]
