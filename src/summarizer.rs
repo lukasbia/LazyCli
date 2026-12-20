@@ -65,7 +65,7 @@ pub(crate) fn initialize() -> Result<(), String> {
             .map_err(|e| format!("Cannot replace invalid summarizer model: {e}"))?;
     }
 
-    eprintln!("LazyAgent: downloading Qwen2.5-0.5B summarizer (about 398 MB)...");
+    eprintln!("FreeCli: downloading Qwen2.5-0.5B summarizer (about 398 MB)...");
     let partial = target.with_extension("gguf.part");
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(900))
