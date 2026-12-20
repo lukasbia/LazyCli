@@ -18,6 +18,7 @@ mod summarizer;
 mod providers;
 mod chat;
 mod terminal;
+mod computer;
 mod ui;
 mod commands;
 mod sessions;
