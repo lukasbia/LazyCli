@@ -13,7 +13,7 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
     let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(2),
+            Constraint::Length(4),
             Constraint::Min(4),
             Constraint::Length(4),
         ])
@@ -46,30 +46,101 @@ pub(crate) fn draw(frame: &mut Frame, app: &mut App) {
 }
 
 pub(crate) fn draw_header(frame: &mut Frame, area: Rect, app: &mut App) {
-    let title = Paragraph::new("Free CLI")
-        .style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD));
-    frame.render_widget(title, Rect { x: area.x, y: area.y, width: area.width.saturating_sub(12), height: 1 });
-
-    let chats_width = 8.min(area.width);
-    app.conversation_button_rect = Rect {
-        x: area.right().saturating_sub(chats_width),
-        y: area.y,
-        width: chats_width,
-        height: 1.min(area.height),
+    let project = app.project_path.as_ref()
+        .map(|path| path.display().to_string())
+        .or_else(|| std::env::current_dir().ok().map(|path| path.display().to_string()))
+        .unwrap_or_else(|| "Current directory".into());
+    let title = if project.len() > area.width.saturating_sub(18) as usize {
+        format!("{}…", project.chars().rev().take(area.width.saturating_sub(19) as usize).collect::<String>().chars().rev().collect::<String>())
+    } else {
+        project
     };
-    frame.render_widget(
-        Paragraph::new("Chats")
-            .alignment(Alignment::Right)
-            .style(Style::default().fg(Color::Gray)),
-        app.conversation_button_rect,
-    );
-    if area.height > 1 {
-        frame.render_widget(
-            Paragraph::new("────────────────────────────────────────────────────────────────────────")
-                .style(Style::default().fg(Color::DarkGray)),
-            Rect { x: area.x, y: area.y + 1, width: area.width, height: 1 },
-        );
+
+    let mut titlebar = vec![
+        Span::styled("● ", Style::default().fg(Color::Rgb(238, 96, 91))),
+        Span::styled("● ", Style::default().fg(Color::Rgb(240, 190, 75))),
+        Span::styled("● ", Style::default().fg(Color::Rgb(83, 190, 105))),
+        Span::styled("  FreeCli", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+        Span::styled(format!(" — {title}"), Style::default().fg(Color::Gray)),
+    ];
+    if titlebar.iter().map(Span::width).sum::<usize>() > area.width as usize {
+        titlebar.truncate(4);
     }
+    frame.render_widget(Paragraph::new(Line::from(titlebar)), Rect {
+        x: area.x, y: area.y, width: area.width, height: 1,
+    });
+
+    let provider = if app.config.provider.is_empty() { "No provider".to_string() } else { app.config.provider.clone() };
+    let model = if app.config.model.is_empty() { "Choose a model".to_string() } else { app.config.model.clone() };
+    frame.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled("FreeCli", Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+            Span::styled(format!("  {provider} · {model}"), Style::default().fg(Color::Gray)),
+        ])),
+        Rect { x: area.x, y: area.y + 1, width: area.width, height: 1 },
+    );
+    frame.render_widget(
+        Paragraph::new(Span::styled(title, Style::default().fg(Color::DarkGray))),
+        Rect { x: area.x, y: area.y + 2, width: area.width, height: 1 },
+    );
+    frame.render_widget(
+        Paragraph::new("────────────────────────────────────────────────────────────────────────────────")
+            .style(Style::default().fg(Color::DarkGray)),
+        Rect { x: area.x, y: area.y + 3, width: area.width, height: 1 },
+    );
+}
+
+pub(crate) fn draw_setup(frame: &mut Frame, area: Rect, app: &App) {
+    let fields = ["Provider", "API endpoint", "Model", "API key"];
+    let block = Block::default().borders(Borders::NONE);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let mut lines = vec![
+        Line::from(Span::styled("Connect an AI provider", Style::default().fg(Color::White).add_modifier(Modifier::BOLD))),
+        Line::from(Span::styled("Configure the provider used by FreeCli.", Style::default().fg(Color::Gray))),
+        Line::from(""),
+    ];
+    for (index, label) in fields.iter().enumerate() {
+        let marker = if index == app.setup_field { "› " } else { "  " };
+        let value = if index == 3 && !app.setup_values[index].is_empty() {
+            "•".repeat(app.setup_values[index].chars().count().min(24))
+        } else {
+            app.setup_values[index].clone()
+        };
+        lines.push(Line::from(vec![
+            Span::styled(marker, Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+            Span::styled(format!("{label}: "), Style::default().fg(Color::Gray)),
+            Span::styled(value, Style::default().fg(Color::White)),
+        ]));
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled("Tab / Enter: next field   Enter on API key: save   Esc: close", Style::default().fg(Color::DarkGray))));
+    frame.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+}
+
+pub(crate) fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
+    let divider = Paragraph::new("────────────────────────────────────────────────────────────────────────────────")
+        .style(Style::default().fg(Color::DarkGray));
+    frame.render_widget(divider, Rect { x: area.x, y: area.y, width: area.width, height: 1 });
+    let prompt = if app.busy { "· " } else { "> " };
+    let input_line = Line::from(vec![
+        Span::styled(prompt, Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+        Span::styled(app.input.as_str(), Style::default().fg(Color::White)),
+        if app.busy { Span::styled("  Working…", Style::default().fg(Color::DarkGray)) } else { Span::raw("") },
+    ]);
+    frame.render_widget(
+        Paragraph::new(input_line).wrap(Wrap { trim: false }),
+        Rect { x: area.x, y: area.y + 1, width: area.width, height: 1 },
+    );
+    let thinking = if app.config.thinking_level.is_empty() { "Thinking off" } else { "Thinking on" };
+    let footer = Line::from(vec![
+        Span::styled("? for shortcuts", Style::default().fg(Color::DarkGray)),
+        Span::raw(" ".repeat(area.width.saturating_sub(25 + thinking.len() as u16) as usize)),
+        Span::styled(thinking, Style::default().fg(Color::DarkGray)),
+    ]);
+    frame.render_widget(Paragraph::new(footer), Rect {
+        x: area.x, y: area.y + 2, width: area.width, height: 1,
+    });
 }
 
 pub(crate) fn semantic_color(text: &str) -> Color {
@@ -268,73 +339,44 @@ fn markdown_lines(markdown: &str) -> Vec<Line<'static>> {
     lines
 }
 
-pub(crate) fn conversation_lines(messages: &[Message], busy: bool, model_name: &str) -> Vec<Line<'static>> {
+pub(crate) fn conversation_lines(messages: &[Message], busy: bool, _model_name: &str) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
-    let card_bg = Color::Rgb(38, 38, 38);
-    let card_style = Style::default().bg(card_bg);
+    let user_bg = Color::Rgb(62, 62, 62);
 
-    for message in messages
-        .iter()
-        .filter(|message| message.role == "assistant" || message.role == "user")
-    {
+    for message in messages.iter().filter(|message| message.role == "assistant" || message.role == "user") {
         if !lines.is_empty() {
-            lines.push(Line::from(" "));
+            lines.push(Line::from(""));
         }
-
-        let is_user = message.role == "user";
-        let speaker = "You".to_string();
-
-        if is_user {
-            lines.push(Line::from(vec![
-                Span::styled("  ", card_style),
-                Span::styled(
-                    ": ",
-                    Style::default().fg(Color::White).bg(card_bg).add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(
-                    speaker,
-                    Style::default().fg(Color::White).bg(card_bg).add_modifier(Modifier::BOLD),
-                ),
-                Span::styled("  ", card_style),
-            ]));
-
-            if message.content.is_empty() {
-                lines.push(Line::from(vec![Span::styled(
-                    "  (empty response)  ",
-                    Style::default().fg(Color::DarkGray).bg(card_bg),
-                )]));
-            } else {
-                for content_line in markdown_lines(&message.content) {
-                    let mut spans = vec![Span::styled("  ", card_style)];
-                    spans.extend(content_line.spans.into_iter().map(|span| {
-                        Span::styled(span.content.to_string(), span.style.bg(card_bg))
-                    }));
-                    spans.push(Span::styled("  ", card_style));
-                    lines.push(Line::from(spans));
-                }
+        if message.role == "user" {
+            let content = if message.content.is_empty() { "(empty message)" } else { message.content.as_str() };
+            let rendered = markdown_lines(content);
+            for (index, line) in rendered.into_iter().enumerate() {
+                let mut spans = vec![Span::styled(
+                    if index == 0 { "> " } else { "  " },
+                    Style::default().fg(Color::White).bg(user_bg).add_modifier(Modifier::BOLD),
+                )];
+                spans.extend(line.spans.into_iter().map(|span| Span::styled(span.content.to_string(), span.style.fg(Color::White).bg(user_bg))));
+                lines.push(Line::from(spans));
             }
+        } else if message.content.is_empty() {
+            lines.push(Line::from(Span::styled("●  (empty response)", Style::default().fg(Color::DarkGray))));
         } else {
-
-
-            if message.content.is_empty() {
-                lines.push(Line::from(Span::styled(
-                    "(empty response)",
-                    Style::default().fg(Color::DarkGray),
-                )));
-            } else {
-                lines.extend(markdown_lines(&message.content));
+            for (index, line) in markdown_lines(&message.content).into_iter().enumerate() {
+                let mut spans = Vec::new();
+                if index == 0 {
+                    spans.push(Span::styled("● ", Style::default().fg(Color::White)));
+                } else {
+                    spans.push(Span::raw("  "));
+                }
+                spans.extend(line.spans);
+                lines.push(Line::from(spans));
             }
         }
     }
 
     if lines.is_empty() {
-        let placeholder = if busy {
-            "Waiting for the API response…"
-        } else {
-            "AI responses will appear here."
-        };
         lines.push(Line::from(Span::styled(
-            placeholder.to_string(),
+            if busy { "●  Working…" } else { " " },
             Style::default().fg(Color::DarkGray),
         )));
     }
