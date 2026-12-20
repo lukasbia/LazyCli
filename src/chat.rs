@@ -1,4 +1,5 @@
 use crate::{system_prompt, Config, Reply};
+use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
@@ -60,8 +61,14 @@ pub(crate) fn send_chat(
     config: &Config,
     history: &[(String, String)],
     ui_tx: &Sender<Reply>,
+    working_directory: Option<PathBuf>,
 ) -> Result<(String, u64, u64), String> {
-    if config.provider == "Anthropic" { return send_anthropic_chat(config, history, ui_tx); }
+    let mut terminal_cwd = working_directory
+        .or_else(|| std::env::current_dir().ok())
+        .ok_or_else(|| "Could not determine the terminal working directory".to_string())?;
+    if config.provider == "Anthropic" {
+        return send_anthropic_chat(config, history, ui_tx, terminal_cwd);
+    }
     let url = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
     let system_prompt = system_prompt::load_prompt()?;
     let mut messages: Vec<serde_json::Value> = vec![serde_json::json!({
@@ -94,6 +101,8 @@ pub(crate) fn send_chat(
         let request_body = serde_json::json!({
             "model": config.model,
             "messages": messages,
+            "tools": [request_tool(), finalize_work_tool()],
+            "tool_choice": "auto",
             "stream": false
         });
         let response = client
@@ -117,17 +126,30 @@ pub(crate) fn send_chat(
             .unwrap_or(0);
 
         let assistant_message = &body["choices"][0]["message"];
-        if let Some(tool_call) = assistant_message["tool_calls"]
-            .as_array()
-            .and_then(|calls| calls.iter().find(|call| {
-                call["function"]["name"].as_str() == Some("finalize_work")
-            }))
-        {
-            let report = parse_finalize_work(&tool_call["function"]["arguments"])?;
-            let mut completed_history = history.to_vec();
-            completed_history.push(("assistant".to_string(), report.clone()));
-            let _ = crate::summarizer::update_memory(&completed_history);
-            return Ok((report, total_tokens, cached_tokens));
+        if let Some(tool_calls) = assistant_message["tool_calls"].as_array().filter(|calls| !calls.is_empty()) {
+            messages.push(serde_json::json!({"role": "assistant", "content": assistant_message["content"], "tool_calls": tool_calls}));
+            for call in tool_calls {
+                let name = call["function"]["name"].as_str().unwrap_or_default();
+                let arguments = &call["function"]["arguments"];
+                if name == "finalize_work" {
+                    let report = parse_finalize_work(arguments)?;
+                    let mut completed_history = history.to_vec();
+                    completed_history.push(("assistant".to_string(), report.clone()));
+                    let _ = crate::summarizer::update_memory(&completed_history);
+                    return Ok((report, total_tokens, cached_tokens));
+                }
+                let result = if name == "request" {
+                    execute_request(arguments, &mut terminal_cwd)
+                } else {
+                    format!("Unsupported tool: {name}")
+                };
+                messages.push(serde_json::json!({
+                    "role": "tool",
+                    "tool_call_id": call["id"],
+                    "content": result
+                }));
+            }
+            continue;
         }
 
         let answer = assistant_message["content"]
@@ -281,7 +303,7 @@ fn anthropic_finalize_tool() -> serde_json::Value {
     let tool = finalize_work_tool()["function"].clone();
     serde_json::json!({"name":tool["name"],"description":tool["description"],"input_schema":tool["parameters"]})
 }
-fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Sender<Reply>) -> Result<(String, u64, u64), String> {
+fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Sender<Reply>, mut terminal_cwd: PathBuf) -> Result<(String, u64, u64), String> {
     let url = format!("{}/messages", config.base_url.trim_end_matches('/'));
     let system = system_prompt::load_prompt()?;
     let mut messages: Vec<serde_json::Value> = Vec::new();
@@ -298,7 +320,7 @@ fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Se
     let mut total_tokens = 0u64;
     let mut cached_tokens = 0u64;
     for _ in 0..8 {
-        let request_body = serde_json::json!({"model":config.model,"max_tokens":8192,"system":system,"messages":messages});
+        let request_body = serde_json::json!({"model":config.model,"max_tokens":8192,"system":system,"messages":messages,"tools":[anthropic_request_tool(),anthropic_finalize_tool()]});
         let response = client.post(&url).header("x-api-key",&config.api_key).header("anthropic-version","2023-06-01").json(&request_body).send().map_err(|e|format!("Anthropic request failed: {e}"))?;
         let status = response.status();
         let headers = response.headers().clone();
@@ -307,11 +329,27 @@ fn send_anthropic_chat(config: &Config, history: &[(String, String)], ui_tx: &Se
         total_tokens += body["usage"]["input_tokens"].as_u64().unwrap_or(0) + body["usage"]["output_tokens"].as_u64().unwrap_or(0);
         cached_tokens += body["usage"]["cache_read_input_tokens"].as_u64().unwrap_or(0);
         let blocks = body["content"].as_array().cloned().unwrap_or_default();
-        if let Some(tool) = blocks.iter().find(|b|b["type"].as_str()==Some("tool_use") && b["name"].as_str()==Some("finalize_work")) {
-            let report = parse_finalize_work(&tool["input"])?;
-            let mut completed = history.to_vec(); completed.push(("assistant".into(),report.clone()));
-            let _ = crate::summarizer::update_memory(&completed);
-            return Ok((report,total_tokens,cached_tokens));
+        let tool_uses = blocks.iter().filter(|block| block["type"].as_str() == Some("tool_use")).collect::<Vec<_>>();
+        if !tool_uses.is_empty() {
+            if let Some(tool) = tool_uses.iter().find(|tool| tool["name"].as_str() == Some("finalize_work")) {
+                let report = parse_finalize_work(&tool["input"])?;
+                let mut completed = history.to_vec(); completed.push(("assistant".into(),report.clone()));
+                let _ = crate::summarizer::update_memory(&completed);
+                return Ok((report,total_tokens,cached_tokens));
+            }
+            messages.push(serde_json::json!({"role":"assistant","content":blocks}));
+            let mut results = Vec::new();
+            for tool in tool_uses {
+                let name = tool["name"].as_str().unwrap_or_default();
+                let result = if name == "request" {
+                    execute_request(&tool["input"], &mut terminal_cwd)
+                } else {
+                    format!("Unsupported tool: {name}")
+                };
+                results.push(serde_json::json!({"type":"tool_result","tool_use_id":tool["id"],"content":result}));
+            }
+            messages.push(serde_json::json!({"role":"user","content":results}));
+            continue;
         }
         let answer = blocks.iter().filter(|b|b["type"].as_str()==Some("text")).filter_map(|b|b["text"].as_str()).collect::<Vec<_>>().join("\n");
         if let Some((before,prompt,options,after)) = parse_question_marker(&answer) {
