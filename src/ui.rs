@@ -132,11 +132,15 @@ pub(crate) fn draw_input(frame: &mut Frame, area: Rect, app: &App) {
         Paragraph::new(input_line).wrap(Wrap { trim: false }),
         Rect { x: area.x, y: area.y + 1, width: area.width, height: 1 },
     );
-    let thinking = if app.config.thinking_level.is_empty() { "Thinking off" } else { "Thinking on" };
+    let thinking = if app.config.thinking_level.is_empty() {
+        "Thinking off".to_string()
+    } else {
+        format!("Thinking {}", app.config.thinking_level)
+    };
     let footer = Line::from(vec![
         Span::styled("? for shortcuts", Style::default().fg(Color::DarkGray)),
         Span::raw(" ".repeat(area.width.saturating_sub(25 + thinking.len() as u16) as usize)),
-        Span::styled(thinking, Style::default().fg(Color::DarkGray)),
+        Span::styled(thinking.as_str(), Style::default().fg(Color::DarkGray)),
     ]);
     frame.render_widget(Paragraph::new(footer), Rect {
         x: area.x, y: area.y + 2, width: area.width, height: 1,
