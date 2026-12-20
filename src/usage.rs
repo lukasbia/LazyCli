@@ -42,12 +42,13 @@ pub(crate) fn record(tokens: u64) -> io::Result<UsageStats> {
 }
 
 pub(crate) fn last_twelve_months(stats: &UsageStats) -> Vec<(String, u64)> {
-    let mut year = 0_i32;
-    let mut month = 0_i32;
     let now = current_month();
-    let mut parts = now.split('-');
-    year = parts.next().and_then(|v| v.parse().ok()).unwrap_or(1970);
-    month = parts.next().and_then(|v| v.parse().ok()).unwrap_or(1);
+    let (mut year, mut month) = now.split_once('-')
+        .map(|(year, month)| (
+            year.parse::<i32>().unwrap_or(1970),
+            month.parse::<i32>().unwrap_or(1),
+        ))
+        .unwrap_or((1970, 1));
     let mut months = Vec::with_capacity(12);
     for _ in 0..12 {
         months.push((format!("{year:04}-{month:02}"), *stats.monthly.get(&format!("{year:04}-{month:02}")).unwrap_or(&0)));
